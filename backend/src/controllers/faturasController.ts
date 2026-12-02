@@ -216,8 +216,21 @@ export async function atualizarVencimento(req: Request, res: Response) {
   res.json(atualizado);
 }
 
+const baixaSchema = z.object({
+  // Dia em que o cliente pagou (AAAA-MM-DD). Sem ele, agora.
+  pagoEm: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  metodo: z.string().trim().min(1).optional(),
+});
+
+/** Meio-dia no horário de Brasília do dia informado: não muda de dia em nenhum fuso do país. */
+function diaParaTimestamp(dia: string) {
+  return new Date(`${dia}T12:00:00-03:00`);
+}
+
 export async function darBaixa(req: Request, res: Response) {
   const { id: pagamentoId } = req.params;
+  const baixa = baixaSchema.safeParse(req.body ?? {});
+  if (!baixa.success) return res.status(400).json({ erro: "Data inválida" });
 
   const pagamento = await prisma
     .$transaction(async (tx) => {
@@ -244,7 +257,11 @@ export async function darBaixa(req: Request, res: Response) {
 
       return tx.pagamento.update({
         where: { id: pagamentoAtual.id },
-        data: { status: "pago", pagoEm: new Date() },
+        data: {
+          status: "pago",
+          pagoEm: baixa.data.pagoEm ? diaParaTimestamp(baixa.data.pagoEm) : new Date(),
+          ...(baixa.data.metodo ? { metodo: baixa.data.metodo } : {}),
+        },
       });
     });
 
@@ -309,5 +326,32 @@ export async function recibo(req: Request, res: Response) {
   if (pagamento.status !== "pago") {
     return res.status(400).json({ erro: "Só é possível emitir recibo de pagamento recebido." });
   }
+  res.json(pagamento);
+}
+
+/** Desfaz a baixa de uma parcela de OS: volta a ficar aguardando pagamento. */
+export async function estornarBaixa(req: Request, res: Response) {
+  const { id: pagamentoId } = req.params;
+
+  const pagamento = await prisma.$transaction(async (tx) => {
+    const atual = await tx.pagamento.findFirst({
+      where: { id: pagamentoId, fatura: { ordemServico: { empresaId: req.usuario!.empresaId } } },
+    });
+    if (!atual) return null;
+    if (atual.status !== "pago") return atual;
+
+    await tx.$executeRaw`SELECT id FROM faturas WHERE id = ${atual.faturaId} FOR UPDATE`;
+    const fatura = await tx.fatura.findUniqueOrThrow({ where: { id: atual.faturaId }, include: { pagamentos: true } });
+    const totalPago = fatura.pagamentos
+      .filter((p) => p.status === "pago" && p.id !== atual.id)
+      .reduce((soma, p) => soma + Number(p.valor), 0);
+    await tx.fatura.update({
+      where: { id: fatura.id },
+      data: { status: calcularStatusPagamento(Number(fatura.valorTotal), totalPago) },
+    });
+    return tx.pagamento.update({ where: { id: atual.id }, data: { status: "pendente", pagoEm: null } });
+  });
+
+  if (!pagamento) return res.status(404).json({ erro: "Pagamento não encontrado" });
   res.json(pagamento);
 }

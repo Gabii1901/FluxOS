@@ -33,6 +33,11 @@ faturasRoutes.patch(
   requirePermissao("financeiro", "editar"),
   asyncHandler(faturasController.darBaixa),
 );
+faturasRoutes.patch(
+  "/pagamentos/:id/estornar",
+  requirePermissao("financeiro", "editar"),
+  asyncHandler(faturasController.estornarBaixa),
+);
 faturasRoutes.delete(
   "/pagamentos/:id",
   requirePermissao("financeiro", "apagar"),

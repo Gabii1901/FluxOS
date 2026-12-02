@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
 import { RotaAdminOuDev } from "./components/RotaAdminOuDev";
 import { RotaComAssinaturaAtiva } from "./components/RotaComAssinaturaAtiva";
@@ -29,7 +29,7 @@ import { OrdemServicoDetalhePage } from "./pages/OrdemServicoDetalhePage";
 import { OrdemServicoImpressaoPage } from "./pages/OrdemServicoImpressaoPage";
 import { OrdensServicoPage } from "./pages/OrdensServicoPage";
 import { OrcamentosPage } from "./pages/OrcamentosPage";
-import { PagamentosPendentesPage } from "./pages/PagamentosPendentesPage";
+import { ContasReceberPage } from "./pages/ContasReceberPage";
 import { PecaDetalhePage } from "./pages/PecaDetalhePage";
 import { PermissoesPage } from "./pages/PermissoesPage";
 import { RelatoriosPage } from "./pages/RelatoriosPage";
@@ -149,13 +149,15 @@ function App() {
                   }
                 />
                 <Route
-                  path="/pagamentos-pendentes"
+                  path="/contas-receber"
                   element={
                     <RotaComPermissao modulo="financeiro">
-                      <PagamentosPendentesPage />
+                      <ContasReceberPage />
                     </RotaComPermissao>
                   }
                 />
+                {/* Endereço antigo ("Pagamentos a prazo") agora é a tela de contas a receber. */}
+                <Route path="/pagamentos-pendentes" element={<Navigate to="/contas-receber" replace />} />
                 <Route
                   path="/contas-pagar"
                   element={

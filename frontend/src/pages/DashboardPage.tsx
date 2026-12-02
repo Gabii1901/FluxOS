@@ -17,7 +17,7 @@ const ATALHOS: { to: string; label: string; modulo: Modulo }[] = [
   { to: "/orcamentos", label: "Orçamentos", modulo: "orcamentos" },
   { to: "/clientes", label: "Clientes", modulo: "clientes" },
   { to: "/estoque", label: "Estoque", modulo: "estoque" },
-  { to: "/pagamentos-pendentes", label: "Pagamentos a prazo", modulo: "financeiro" },
+  { to: "/contas-receber", label: "Contas a receber", modulo: "financeiro" },
   { to: "/contas-pagar", label: "Contas a pagar", modulo: "financeiro" },
   { to: "/relatorios", label: "Relatórios", modulo: "financeiro" },
   { to: "/usuarios", label: "Usuários", modulo: "usuarios" },
@@ -316,8 +316,8 @@ export function DashboardPage() {
             <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-900">Financeiro</h2>
-                <Link to="/pagamentos-pendentes" className="text-xs font-medium text-slate-500 hover:text-slate-900">
-                  Ver pagamentos a prazo →
+                <Link to="/contas-receber" className="text-xs font-medium text-slate-500 hover:text-slate-900">
+                  Ver contas a receber →
                 </Link>
               </div>
               <ResumoFinanceiro {...resumoFinanceiro} />

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CampoMoeda } from "../components/CampoMoeda";
+import { EditorParcelas, type Parcela } from "../components/EditorParcelas";
+import { JanelaBaixa } from "../components/JanelaBaixa";
 import { usePermissao } from "../hooks/usePermissao";
 import { api } from "../lib/api";
 import { consultarCnpj, formatarDocumento, resumoCnpj } from "../lib/cnpj";
@@ -37,9 +39,9 @@ interface FormState {
   vencimento: string;
   formaPagamento: string;
   observacao: string;
-  repetir: boolean;
-  repetirMeses: string;
+  parcelado: boolean;
   jaPaga: boolean;
+  pagoEm: string;
 }
 
 const FORM_VAZIO: FormState = {
@@ -51,9 +53,9 @@ const FORM_VAZIO: FormState = {
   vencimento: hojeIso(),
   formaPagamento: "",
   observacao: "",
-  repetir: false,
-  repetirMeses: "12",
+  parcelado: false,
   jaPaga: false,
+  pagoEm: hojeIso(),
 };
 
 const inputClass =
@@ -81,6 +83,8 @@ export function ContasPagarPage() {
   const [formAberto, setFormAberto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(FORM_VAZIO);
+  const [parcelas, setParcelas] = useState<Parcela[]>([]);
+  const [pagandoConta, setPagandoConta] = useState<ContaPagar | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erroForm, setErroForm] = useState("");
   const [buscandoCnpj, setBuscandoCnpj] = useState(false);
@@ -138,7 +142,8 @@ export function ContasPagarPage() {
   }
 
   function abrirNova() {
-    setForm({ ...FORM_VAZIO, vencimento: hojeIso() });
+    setForm({ ...FORM_VAZIO, vencimento: hojeIso(), pagoEm: hojeIso() });
+    setParcelas([]);
     setEditandoId(null);
     setErroForm("");
     setInfoCnpj("");
@@ -155,9 +160,9 @@ export function ContasPagarPage() {
       vencimento: conta.vencimento.slice(0, 10),
       formaPagamento: conta.formaPagamento ?? "",
       observacao: conta.observacao ?? "",
-      repetir: false,
-      repetirMeses: "12",
+      parcelado: false,
       jaPaga: false,
+      pagoEm: hojeIso(),
     });
     setEditandoId(conta.id);
     setErroForm("");
@@ -196,6 +201,10 @@ export function ContasPagarPage() {
     if (!form.descricao.trim()) return setErroForm("Informe a descrição.");
     if (!valor || valor <= 0) return setErroForm("Informe um valor maior que zero.");
     if (!form.vencimento) return setErroForm("Informe o vencimento.");
+    const usarParcelas = !editandoId && form.parcelado;
+    if (usarParcelas && (parcelas.length === 0 || parcelas.some((p) => !p.vencimento || !(Number(p.valor) > 0)))) {
+      return setErroForm("Confira a data e o valor de todas as parcelas.");
+    }
 
     const corpo = {
       descricao: form.descricao.trim(),
@@ -213,8 +222,12 @@ export function ContasPagarPage() {
       if (editandoId) {
         await api.patch(`/contas-pagar/${editandoId}`, corpo);
       } else {
-        const meses = form.repetir ? Math.min(60, Math.max(2, Number(form.repetirMeses) || 2)) : 1;
-        await api.post("/contas-pagar", { ...corpo, repetirMeses: meses, jaPaga: form.jaPaga });
+        await api.post("/contas-pagar", {
+          ...corpo,
+          parcelas: usarParcelas ? parcelas.map((p) => ({ vencimento: p.vencimento, valor: Number(p.valor) })) : undefined,
+          jaPaga: form.jaPaga,
+          pagoEm: form.jaPaga ? form.pagoEm : undefined,
+        });
       }
       fecharForm();
       await recarregar();
@@ -225,14 +238,11 @@ export function ContasPagarPage() {
     }
   }
 
-  async function handlePagar(conta: ContaPagar) {
-    setProcessandoId(conta.id);
-    try {
-      await api.patch(`/contas-pagar/${conta.id}/pagar`, {});
-      await recarregar();
-    } finally {
-      setProcessandoId(null);
-    }
+  async function confirmarPagamento(conta: ContaPagar, pagoEm: string, forma: string | null) {
+    await api.patch(`/contas-pagar/${conta.id}/pagar`, { pagoEm });
+    if (forma && forma !== conta.formaPagamento) await api.patch(`/contas-pagar/${conta.id}`, { formaPagamento: forma });
+    setPagandoConta(null);
+    await recarregar();
   }
 
   async function handleReabrir(conta: ContaPagar) {
@@ -426,7 +436,7 @@ export function ContasPagarPage() {
             </div>
 
             <div>
-              <label className={labelClass}>Valor (R$) *</label>
+              <label className={labelClass}>{form.parcelado ? "Valor (R$) * — total ou por parcela" : "Valor (R$) *"}</label>
               <CampoMoeda
                 value={form.valor}
                 onChange={(v) => atualizarForm("valor", v)}
@@ -434,7 +444,7 @@ export function ContasPagarPage() {
               />
             </div>
             <div>
-              <label className={labelClass}>{form.repetir ? "Vencimento da 1ª parcela *" : "Vencimento *"}</label>
+              <label className={labelClass}>{form.parcelado ? "Vencimento da 1ª parcela *" : "Vencimento *"}</label>
               <input
                 type="date"
                 value={form.vencimento}
@@ -469,42 +479,35 @@ export function ContasPagarPage() {
           </div>
 
           {!editandoId && (
-            <div className="mt-4 flex flex-wrap items-center gap-6 rounded-lg bg-slate-50 px-4 py-3 text-sm">
-              <label className="flex items-center gap-2 text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={form.repetir}
-                  onChange={(e) => atualizarForm("repetir", e.target.checked)}
-                />
-                Repetir mensalmente
-              </label>
-              {form.repetir && (
+            <div className="mt-4 space-y-4 rounded-lg bg-slate-50 px-4 py-3 text-sm">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
                 <label className="flex items-center gap-2 text-slate-700">
-                  por
                   <input
-                    type="number"
-                    min="2"
-                    max="60"
-                    value={form.repetirMeses}
-                    onChange={(e) => atualizarForm("repetirMeses", e.target.value)}
-                    className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                    type="checkbox"
+                    checked={form.parcelado}
+                    onChange={(e) => atualizarForm("parcelado", e.target.checked)}
                   />
-                  meses
-                  {Number(form.valor) > 0 && Number(form.repetirMeses) > 1 && (
-                    <span className="text-xs text-slate-500">
-                      (total {formatarMoeda(Number(form.valor) * Number(form.repetirMeses))})
-                    </span>
-                  )}
+                  Parcelado / vários vencimentos
                 </label>
+                <label className="flex items-center gap-2 text-slate-700">
+                  <input type="checkbox" checked={form.jaPaga} onChange={(e) => atualizarForm("jaPaga", e.target.checked)} />
+                  {form.parcelado ? "1ª parcela já paga" : "Já está paga"}
+                </label>
+                {form.jaPaga && (
+                  <label className="flex items-center gap-2 text-slate-700">
+                    em
+                    <input
+                      type="date"
+                      value={form.pagoEm}
+                      onChange={(e) => atualizarForm("pagoEm", e.target.value)}
+                      className="rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                    />
+                  </label>
+                )}
+              </div>
+              {form.parcelado && (
+                <EditorParcelas valor={form.valor} primeiroVencimento={form.vencimento} parcelas={parcelas} onChange={setParcelas} />
               )}
-              <label className="flex items-center gap-2 text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={form.jaPaga}
-                  onChange={(e) => atualizarForm("jaPaga", e.target.checked)}
-                />
-                {form.repetir ? "1ª parcela já paga" : "Já está paga"}
-              </label>
             </div>
           )}
 
@@ -634,7 +637,7 @@ export function ContasPagarPage() {
                           <button
                             type="button"
                             disabled={ocupado}
-                            onClick={() => handlePagar(conta)}
+                            onClick={() => setPagandoConta(conta)}
                             className="text-xs font-medium text-emerald-700 hover:underline disabled:opacity-50"
                           >
                             Pagar
@@ -688,6 +691,19 @@ export function ContasPagarPage() {
             </tfoot>
           </table>
         </div>
+      )}
+
+      {pagandoConta && (
+        <JanelaBaixa
+          titulo="Pagar conta"
+          descricao={pagandoConta.descricao}
+          valor={Number(pagandoConta.valor)}
+          rotuloConfirmar="Confirmar pagamento"
+          formas={FORMAS_PAGAMENTO}
+          formaInicial={pagandoConta.formaPagamento ?? ""}
+          onConfirmar={(data, forma) => confirmarPagamento(pagandoConta, data, forma)}
+          onFechar={() => setPagandoConta(null)}
+        />
       )}
     </div>
   );

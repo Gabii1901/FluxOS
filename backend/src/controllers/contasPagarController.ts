@@ -181,7 +181,15 @@ export async function criar(req: Request, res: Response) {
     .extend({
       // 1 = conta única. 2..60 = cria uma conta por mês com o mesmo dia de vencimento.
       repetirMeses: z.number().int().min(1).max(60).optional(),
+      // Parcelas com vencimentos e valores livres (tem prioridade sobre repetirMeses).
+      parcelas: z
+        .array(z.object({ vencimento: dataSchema, valor: z.number().positive() }))
+        .min(1)
+        .max(120)
+        .optional(),
       jaPaga: z.boolean().optional(),
+      // Data em que a 1ª parcela foi paga (quando jaPaga); sem ela, hoje.
+      pagoEm: dataSchema.optional(),
     })
     .parse(req.body);
   const empresaId = req.usuario!.empresaId;
@@ -190,19 +198,27 @@ export async function criar(req: Request, res: Response) {
     return res.status(400).json({ erro: "Categoria inválida" });
   }
 
-  const { repetirMeses = 1, jaPaga, vencimento, ...resto } = dados;
+  const { repetirMeses = 1, parcelas, jaPaga, pagoEm, vencimento, valor, ...resto } = dados;
   const primeiroVencimento = paraData(vencimento);
-  const grupoRecorrenciaId = repetirMeses > 1 ? randomUUID() : null;
+  const lista =
+    parcelas ??
+    Array.from({ length: repetirMeses }, (_, i) => ({
+      vencimento: somarMeses(primeiroVencimento, i).toISOString().slice(0, 10),
+      valor,
+    }));
+  const total = lista.length;
+  const grupoRecorrenciaId = total > 1 ? randomUUID() : null;
 
-  const registros = Array.from({ length: repetirMeses }, (_, i) => ({
+  const registros = lista.map((p, i) => ({
     ...resto,
     empresaId,
-    vencimento: somarMeses(primeiroVencimento, i),
-    // Só a primeira pode nascer paga (ex.: lançou algo que já pagou hoje).
-    pagoEm: jaPaga && i === 0 ? hojeUtc() : null,
+    valor: p.valor,
+    vencimento: paraData(p.vencimento),
+    // Só a primeira pode nascer paga (ex.: lançou algo que já pagou).
+    pagoEm: jaPaga && i === 0 ? (pagoEm ? paraData(pagoEm) : hojeUtc()) : null,
     grupoRecorrenciaId,
-    parcela: repetirMeses > 1 ? i + 1 : null,
-    totalParcelas: repetirMeses > 1 ? repetirMeses : null,
+    parcela: total > 1 ? i + 1 : null,
+    totalParcelas: total > 1 ? total : null,
   }));
 
   await prisma.contaPagar.createMany({ data: registros });

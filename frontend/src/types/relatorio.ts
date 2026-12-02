@@ -15,8 +15,9 @@ export interface ReceitaRelatorio {
   valor: number;
   metodo: string;
   situacao: "recebida" | "a_receber";
-  osId: string;
-  osNumero: number;
+  osId: string | null; // null = conta a receber avulsa
+  osNumero: number | null;
+  descricao?: string;
   cliente: string;
 }
 

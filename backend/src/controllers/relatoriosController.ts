@@ -56,7 +56,7 @@ export async function financeiro(req: Request, res: Response) {
   const fimTs = new Date(fimDate.getTime() + 2 * 86_400_000);
   const hoje = dataBrasilia.format(new Date());
 
-  const [contas, recebidos, aReceber] = await Promise.all([
+  const [contas, recebidos, aReceber, avulsas] = await Promise.all([
     prisma.contaPagar.findMany({
       where: { empresaId, vencimento: { gte: inicioDate, lte: fimDate } },
       include: { categoria: { select: { nome: true } } },
@@ -87,6 +87,16 @@ export async function financeiro(req: Request, res: Response) {
         },
       },
       orderBy: { vencimento: "asc" },
+    }),
+    // Contas a receber avulsas: recebidas no período ou com vencimento no período.
+    prisma.contaReceber.findMany({
+      where: {
+        empresaId,
+        OR: [
+          { recebidoEm: { gte: inicioDate, lte: fimDate } },
+          { recebidoEm: null, vencimento: { gte: inicioDate, lte: fimDate } },
+        ],
+      },
     }),
   ]);
 
@@ -127,6 +137,17 @@ export async function financeiro(req: Request, res: Response) {
       osId: p.fatura.ordemServico.id,
       osNumero: p.fatura.ordemServico.numero,
       cliente: p.fatura.ordemServico.cliente.nome,
+    })),
+    ...avulsas.map((c) => ({
+      id: c.id,
+      data: diaDe(c.recebidoEm ?? c.vencimento, true),
+      valor: Number(c.valor),
+      metodo: c.formaRecebimento ?? "—",
+      situacao: (c.recebidoEm ? "recebida" : "a_receber") as "recebida" | "a_receber",
+      osId: null,
+      osNumero: null,
+      cliente: c.clienteNome ?? c.descricao,
+      descricao: c.descricao,
     })),
   ].sort((a, b) => a.data.localeCompare(b.data));
 

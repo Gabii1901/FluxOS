@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CampoMoeda } from "../components/CampoMoeda";
+import { JanelaBaixa } from "../components/JanelaBaixa";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { OrcamentoForm } from "../components/OrcamentoForm";
 import { StatusBadge } from "../components/StatusBadge";
@@ -74,6 +75,7 @@ export function OrdemServicoDetalhePage() {
   const [editandoVencimentoId, setEditandoVencimentoId] = useState<string | null>(null);
   const [novoVencimento, setNovoVencimento] = useState("");
   const [atualizandoPagamentoId, setAtualizandoPagamentoId] = useState<string | null>(null);
+  const [baixaPagamento, setBaixaPagamento] = useState<{ id: string; valor: string; metodo: string } | null>(null);
 
   const [confirmadoPorCliente, setConfirmadoPorCliente] = useState(false);
   const [garantiaDias, setGarantiaDias] = useState("90");
@@ -236,14 +238,10 @@ export function OrdemServicoDetalhePage() {
     }
   }
 
-  async function handleDarBaixa(pagamentoId: string) {
-    setAtualizandoPagamentoId(pagamentoId);
-    try {
-      await api.patch(`/faturas/pagamentos/${pagamentoId}/baixa`);
-      await carregar();
-    } finally {
-      setAtualizandoPagamentoId(null);
-    }
+  async function confirmarBaixa(pagamentoId: string, pagoEm: string, metodo: string | null) {
+    await api.patch(`/faturas/pagamentos/${pagamentoId}/baixa`, { pagoEm, ...(metodo ? { metodo } : {}) });
+    setBaixaPagamento(null);
+    await carregar();
   }
 
   async function handleRemoverPagamento(pagamentoId: string) {
@@ -796,7 +794,7 @@ export function OrdemServicoDetalhePage() {
                             )}
                             {podeEditarFinanceiro && (
                               <button
-                                onClick={() => handleDarBaixa(pagamento.id)}
+                                onClick={() => setBaixaPagamento(pagamento)}
                                 disabled={atualizandoPagamentoId === pagamento.id}
                                 className="text-xs font-medium text-emerald-600 hover:underline disabled:opacity-40"
                               >
@@ -1012,6 +1010,20 @@ export function OrdemServicoDetalhePage() {
           ))}
         </ol>
       </div>
+
+      {baixaPagamento && (
+        <JanelaBaixa
+          titulo="Dar baixa no pagamento"
+          descricao={`OS #${os.numero}`}
+          valor={Number(baixaPagamento.valor)}
+          rotuloData="Data do recebimento"
+          rotuloConfirmar="Confirmar recebimento"
+          formas={["pix", "dinheiro", "cartao", "boleto"]}
+          formaInicial={baixaPagamento.metodo}
+          onConfirmar={(dia, metodo) => confirmarBaixa(baixaPagamento.id, dia, metodo)}
+          onFechar={() => setBaixaPagamento(null)}
+        />
+      )}
     </div>
   );
 }

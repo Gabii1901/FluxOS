@@ -291,9 +291,13 @@ function AbaReceitas({ relatorio }: { relatorio: RelatorioFinanceiro }) {
                 <td className={td} style={num}>{data(r.data)}</td>
                 <td className={`${td} text-slate-900`}>{r.cliente}</td>
                 <td className={td}>
-                  <Link to={`/ordens-servico/${r.osId}`} className="text-slate-600 hover:underline">
-                    #{r.osNumero}
-                  </Link>
+                  {r.osId ? (
+                    <Link to={`/ordens-servico/${r.osId}`} className="text-slate-600 hover:underline">
+                      #{r.osNumero}
+                    </Link>
+                  ) : (
+                    <span className="text-slate-500">Avulsa{r.descricao ? ` · ${r.descricao}` : ""}</span>
+                  )}
                 </td>
                 <td className={`${td} text-slate-600`}>{r.metodo}</td>
                 <td className={td}>
