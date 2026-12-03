@@ -103,7 +103,9 @@ export interface OrcamentoCalhaItem {
 export interface OrcamentoCalhaDespesa {
   id: string;
   descricao: string;
-  valor: string;
+  valor: string; // custo
+  acrescimoPercentual: string;
+  precoTotal: string; // cobrado do cliente
 }
 
 export interface OrcamentoCalhaMaoDeObra {
@@ -113,6 +115,8 @@ export interface OrcamentoCalhaMaoDeObra {
   valorHora: string;
   horas: string;
   custoTotal: string;
+  acrescimoPercentual: string;
+  precoTotal: string;
 }
 
 export interface OrcamentoCalha {

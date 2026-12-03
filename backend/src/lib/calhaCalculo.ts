@@ -62,16 +62,18 @@ interface TotaisOrcamento {
 // pela empresa, não leva o acréscimo de margem dos serviços em chapa).
 export function recalcularTotais(
   itens: { custoCalculado: number; precoCalculado: number }[],
-  maoDeObra: { custoTotal: number }[],
-  despesas: { valor: number }[] = [],
+  maoDeObra: { custoTotal: number; precoTotal: number }[],
+  despesas: { valor: number; precoTotal: number }[] = [],
 ): TotaisOrcamento {
   const custoItens = itens.reduce((soma, item) => soma + item.custoCalculado, 0);
   const precoItens = itens.reduce((soma, item) => soma + item.precoCalculado, 0);
   const custoMaoDeObra = maoDeObra.reduce((soma, m) => soma + m.custoTotal, 0);
-  const totalDespesas = despesas.reduce((soma, d) => soma + d.valor, 0);
+  const precoMaoDeObra = maoDeObra.reduce((soma, m) => soma + m.precoTotal, 0);
+  const custoDespesas = despesas.reduce((soma, d) => soma + d.valor, 0);
+  const precoDespesas = despesas.reduce((soma, d) => soma + d.precoTotal, 0);
 
   return {
-    custoTotal: custoItens + custoMaoDeObra + totalDespesas,
-    precoTotal: precoItens + custoMaoDeObra + totalDespesas,
+    custoTotal: custoItens + custoMaoDeObra + custoDespesas,
+    precoTotal: precoItens + precoMaoDeObra + precoDespesas,
   };
 }

@@ -151,10 +151,10 @@ export function CalhaOrcamentoImpressaoPage() {
   if (erro) return <p className="p-10 text-sm text-slate-500">Orçamento não encontrado.</p>;
   if (!orcamento) return <p className="p-10 text-sm text-slate-500">Carregando...</p>;
 
-  const totalMaoDeObra = orcamento.maoDeObra.reduce((soma, m) => soma + Number(m.custoTotal), 0);
+  const totalMaoDeObra = orcamento.maoDeObra.reduce((soma, m) => soma + Number(m.precoTotal), 0);
   const horasMaoDeObra = orcamento.maoDeObra.reduce((soma, m) => soma + Number(m.horas), 0);
   const despesas = orcamento.despesas ?? [];
-  const totalDespesas = despesas.reduce((soma, d) => soma + Number(d.valor), 0);
+  const totalDespesas = despesas.reduce((soma, d) => soma + Number(d.precoTotal), 0);
   const embutidos = [
     !modelo.mostrarMaoDeObra && totalMaoDeObra > 0 ? "mão de obra" : null,
     !modelo.mostrarDespesas && totalDespesas > 0 ? "despesas" : null,
@@ -396,7 +396,7 @@ export function CalhaOrcamentoImpressaoPage() {
                       {modelo.mostrarMaterial && <td className="py-1.5 text-slate-600">—</td>}
                       {modelo.mostrarValoresItens && (
                         <td className="py-1.5 text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
-                          {formatarMoeda(Number(d.valor))}
+                          {formatarMoeda(Number(d.precoTotal))}
                         </td>
                       )}
                     </tr>

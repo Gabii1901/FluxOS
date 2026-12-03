@@ -158,8 +158,8 @@ async function recalcularEAtualizarOrcamento(tx: Prisma.TransactionClient, orcam
 
   const totais = recalcularTotais(
     itens.map((i) => ({ custoCalculado: Number(i.custoCalculado), precoCalculado: Number(i.precoCalculado) })),
-    maoDeObra.map((m) => ({ custoTotal: Number(m.custoTotal) })),
-    despesas.map((d) => ({ valor: Number(d.valor) })),
+    maoDeObra.map((m) => ({ custoTotal: Number(m.custoTotal), precoTotal: Number(m.precoTotal) })),
+    despesas.map((d) => ({ valor: Number(d.valor), precoTotal: Number(d.precoTotal) })),
   );
 
   await tx.orcamentoCalha.update({
@@ -444,6 +444,7 @@ const maoDeObraSchema = z.object({
   usuarioId: z.string(),
   valorHora: z.number().nonnegative(),
   horas: z.number().positive(),
+  acrescimoPercentual: z.number().min(0).max(1000).default(0),
 });
 
 export async function adicionarMaoDeObra(req: Request, res: Response) {
@@ -458,10 +459,11 @@ export async function adicionarMaoDeObra(req: Request, res: Response) {
   if (!usuario) return res.status(404).json({ erro: "Funcionário não encontrado" });
 
   const custoTotal = calcularCustoMaoDeObra(dados.valorHora, dados.horas);
+  const precoTotal = calcularPrecoComMarkup(custoTotal, dados.acrescimoPercentual);
 
   const maoDeObra = await prisma.$transaction(async (tx) => {
     const novo = await tx.orcamentoCalhaMaoDeObra.create({
-      data: { ...dados, orcamentoId, custoTotal },
+      data: { ...dados, orcamentoId, custoTotal, precoTotal },
       include: { usuario: { select: { id: true, nome: true } } },
     });
     await recalcularEAtualizarOrcamento(tx, orcamentoId);
@@ -556,6 +558,7 @@ export async function salvarDesenhosItem(req: Request, res: Response) {
 const despesaSchema = z.object({
   descricao: z.string().trim().min(1, "Informe a descrição da despesa"),
   valor: z.number().positive("Informe o valor da despesa"),
+  acrescimoPercentual: z.number().min(0).max(1000).default(0),
 });
 
 export async function adicionarDespesa(req: Request, res: Response) {
@@ -571,7 +574,8 @@ export async function adicionarDespesa(req: Request, res: Response) {
   if (!orcamento) return res.status(404).json({ erro: "Orçamento não encontrado" });
 
   const despesa = await prisma.$transaction(async (tx) => {
-    const nova = await tx.orcamentoCalhaDespesa.create({ data: { ...resultado.data, orcamentoId } });
+    const precoTotal = calcularPrecoComMarkup(resultado.data.valor, resultado.data.acrescimoPercentual);
+    const nova = await tx.orcamentoCalhaDespesa.create({ data: { ...resultado.data, orcamentoId, precoTotal } });
     await recalcularEAtualizarOrcamento(tx, orcamentoId);
     return nova;
   });

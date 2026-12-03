@@ -391,7 +391,12 @@ export function CalhaOrcamentoDetalhePage() {
       {/* Mão de obra */}
       <section className="mb-8">
         <h2 className="mb-3 text-lg font-semibold text-slate-900">Mão de obra</h2>
-        <MaoDeObraForm orcamentoId={orcamento.id} funcionarios={funcionarios} onAdicionado={recarregar} />
+        <MaoDeObraForm
+          orcamentoId={orcamento.id}
+          funcionarios={funcionarios}
+          acrescimoPadrao={Number(orcamento.acrescimoPercentual)}
+          onAdicionado={recarregar}
+        />
 
         {orcamento.maoDeObra.length > 0 && (
           <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -401,7 +406,8 @@ export function CalhaOrcamentoDetalhePage() {
                   <th className="px-4 py-3">Funcionário</th>
                   <th className="px-4 py-3">Valor/hora</th>
                   <th className="px-4 py-3">Horas</th>
-                  <th className="px-4 py-3">Total</th>
+                  <th className="px-4 py-3">Custo</th>
+                  <th className="px-4 py-3">Preço</th>
                   <th className="px-4 py-3"></th>
                 </tr>
               </thead>
@@ -411,7 +417,13 @@ export function CalhaOrcamentoDetalhePage() {
                     <td className="px-4 py-3 font-medium text-slate-900">{m.usuario.nome}</td>
                     <td className="px-4 py-3 text-slate-600">{formatarMoeda(Number(m.valorHora))}</td>
                     <td className="px-4 py-3 text-slate-600">{m.horas}</td>
-                    <td className="px-4 py-3 font-medium text-slate-900">{formatarMoeda(Number(m.custoTotal))}</td>
+                    <td className="px-4 py-3 text-slate-600">{formatarMoeda(Number(m.custoTotal))}</td>
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      {formatarMoeda(Number(m.precoTotal))}
+                      {Number(m.acrescimoPercentual) > 0 && (
+                        <span className="block text-xs font-normal text-slate-400">+{Number(m.acrescimoPercentual)}%</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-right">
                       <button type="button" onClick={() => handleRemoverMaoDeObra(m.id)} className="text-xs font-medium text-red-700 hover:underline">
                         Remover
@@ -429,9 +441,9 @@ export function CalhaOrcamentoDetalhePage() {
       <section className="mb-8">
         <h2 className="mb-1 text-lg font-semibold text-slate-900">Outras despesas</h2>
         <p className="mb-3 text-sm text-slate-500">
-          Deslocamento, combustível, alimentação, andaime, frete… Entram no total pelo valor informado, sem margem.
+          Deslocamento, combustível, alimentação, andaime, frete… Entram pelo valor informado; marque "Cobrar com margem" nas que devem dar lucro.
         </p>
-        <DespesaForm orcamentoId={orcamento.id} onAdicionado={recarregar} />
+        <DespesaForm orcamentoId={orcamento.id} acrescimoPadrao={Number(orcamento.acrescimoPercentual)} onAdicionado={recarregar} />
 
         {orcamento.despesas.length > 0 && (
           <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -439,9 +451,16 @@ export function CalhaOrcamentoDetalhePage() {
               <tbody className="divide-y divide-slate-100">
                 {orcamento.despesas.map((d) => (
                   <tr key={d.id}>
-                    <td className="px-4 py-3 font-medium text-slate-900">{d.descricao}</td>
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      {d.descricao}
+                      <span className="block text-xs font-normal text-slate-400">
+                        {Number(d.acrescimoPercentual) > 0
+                          ? `custo ${formatarMoeda(Number(d.valor))} + ${Number(d.acrescimoPercentual)}%`
+                          : "repasse sem margem"}
+                      </span>
+                    </td>
                     <td className="px-4 py-3 text-right font-medium text-slate-900" style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {formatarMoeda(Number(d.valor))}
+                      {formatarMoeda(Number(d.precoTotal))}
                     </td>
                     <td className="w-24 px-4 py-3 text-right">
                       <button type="button" onClick={() => handleRemoverDespesa(d.id)} className="text-xs font-medium text-red-700 hover:underline">
@@ -455,7 +474,7 @@ export function CalhaOrcamentoDetalhePage() {
                 <tr>
                   <td className="px-4 py-2.5 text-sm text-slate-600">Total de despesas</td>
                   <td className="px-4 py-2.5 text-right font-semibold text-slate-900" style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {formatarMoeda(orcamento.despesas.reduce((s, d) => s + Number(d.valor), 0))}
+                    {formatarMoeda(orcamento.despesas.reduce((s, d) => s + Number(d.precoTotal), 0))}
                   </td>
                   <td />
                 </tr>
@@ -824,16 +843,22 @@ function ItemForm({
 function MaoDeObraForm({
   orcamentoId,
   funcionarios,
+  acrescimoPadrao,
   onAdicionado,
 }: {
   orcamentoId: string;
   funcionarios: UsuarioResumo[];
+  acrescimoPadrao: number;
   onAdicionado: () => void;
 }) {
   const [usuarioId, setUsuarioId] = useState("");
   const [valorHora, setValorHora] = useState("");
   const [horas, setHoras] = useState("1");
+  const [acrescimoPercentual, setAcrescimoPercentual] = useState(acrescimoPadrao);
   const [enviando, setEnviando] = useState(false);
+
+  const custo = (Number(valorHora.replace(",", ".")) || 0) * (Number(horas.replace(",", ".")) || 0);
+  const preco = custo * (1 + acrescimoPercentual / 100);
 
   async function handleAdicionar() {
     if (!usuarioId || !valorHora) return;
@@ -843,10 +868,12 @@ function MaoDeObraForm({
         usuarioId,
         valorHora: Number(valorHora.replace(",", ".")),
         horas: Number(horas.replace(",", ".")) || 1,
+        acrescimoPercentual,
       });
       setUsuarioId("");
       setValorHora("");
       setHoras("1");
+      setAcrescimoPercentual(acrescimoPadrao);
       onAdicionado();
     } finally {
       setEnviando(false);
@@ -873,15 +900,46 @@ function MaoDeObraForm({
           {enviando ? "..." : "Adicionar"}
         </button>
       </div>
+
+      <div className="mt-4">
+        <div className="mb-2 flex items-center justify-between">
+          <label className="text-sm font-medium text-slate-700">Acréscimo (margem)</label>
+          <span className="text-sm font-semibold text-slate-900">{acrescimoPercentual}%</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={200}
+          value={acrescimoPercentual}
+          onChange={(e) => setAcrescimoPercentual(Number(e.target.value))}
+          className="w-full"
+        />
+      </div>
+
+      <div className="mt-3 flex flex-wrap justify-between gap-x-6 gap-y-1 rounded-lg bg-slate-50 px-4 py-3 text-sm" style={{ fontVariantNumeric: "tabular-nums" }}>
+        <span className="text-slate-600">Custo {formatarMoeda(custo)}</span>
+        <span className="font-semibold text-slate-900">Preço {formatarMoeda(preco)}</span>
+        <span className="text-green-700">Lucro +{formatarMoeda(preco - custo)}</span>
+      </div>
     </div>
   );
 }
 
 const SUGESTOES_DESPESA = ["Deslocamento", "Combustível", "Alimentação", "Andaime / equipamento", "Frete", "Hospedagem"];
 
-function DespesaForm({ orcamentoId, onAdicionado }: { orcamentoId: string; onAdicionado: () => void }) {
+function DespesaForm({
+  orcamentoId,
+  acrescimoPadrao,
+  onAdicionado,
+}: {
+  orcamentoId: string;
+  acrescimoPadrao: number;
+  onAdicionado: () => void;
+}) {
   const [descricao, setDescricao] = useState("");
   const [valor, setValor] = useState("");
+  const [comMargem, setComMargem] = useState(false);
+  const [acrescimoPercentual, setAcrescimoPercentual] = useState(acrescimoPadrao);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -891,9 +949,15 @@ function DespesaForm({ orcamentoId, onAdicionado }: { orcamentoId: string; onAdi
     if (!(Number(valor) > 0)) return setErro("Informe o valor.");
     setEnviando(true);
     try {
-      await api.post(`/calhas/orcamentos/${orcamentoId}/despesas`, { descricao: descricao.trim(), valor: Number(valor) });
+      await api.post(`/calhas/orcamentos/${orcamentoId}/despesas`, {
+        descricao: descricao.trim(),
+        valor: Number(valor),
+        acrescimoPercentual: comMargem ? acrescimoPercentual : 0,
+      });
       setDescricao("");
       setValor("");
+      setComMargem(false);
+      setAcrescimoPercentual(acrescimoPadrao);
       onAdicionado();
     } catch (e: any) {
       setErro(e?.response?.data?.erro ?? "Não foi possível adicionar a despesa.");
@@ -937,6 +1001,30 @@ function DespesaForm({ orcamentoId, onAdicionado }: { orcamentoId: string; onAdi
         >
           {enviando ? "Adicionando..." : "Adicionar despesa"}
         </button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <label className="flex items-center gap-2 text-slate-700">
+          <input type="checkbox" checked={comMargem} onChange={(e) => setComMargem(e.target.checked)} />
+          Cobrar com margem
+        </label>
+        {comMargem && (
+          <>
+            <input
+              type="range"
+              min={0}
+              max={200}
+              value={acrescimoPercentual}
+              onChange={(e) => setAcrescimoPercentual(Number(e.target.value))}
+              className="min-w-0 flex-1 basis-40"
+            />
+            <span className="font-semibold text-slate-900">{acrescimoPercentual}%</span>
+            {Number(valor) > 0 && (
+              <span className="text-slate-600" style={{ fontVariantNumeric: "tabular-nums" }}>
+                cobra {formatarMoeda(Number(valor) * (1 + acrescimoPercentual / 100))}
+              </span>
+            )}
+          </>
+        )}
       </div>
       {erro && <p className="mt-2 text-xs text-red-600">{erro}</p>}
     </div>
