@@ -8,6 +8,33 @@ function calcularStatusPagamento(valorTotal: number, totalPago: number) {
   return "parcial" as const;
 }
 
+/**
+ * Quanto a OS deve: último orçamento normal aprovado + todos os orçamentos de
+ * calhas aprovados + peças utilizadas. A peça que já é item do orçamento normal
+ * aprovado não entra de novo. Mesma regra da tela da OS.
+ */
+export async function valorDevidoDaOs(osId: string) {
+  const [orcamentoAprovado, orcamentosCalhaAprovados, pecasUtilizadas] = await Promise.all([
+    prisma.orcamento.findFirst({
+      where: { osId, status: "aprovado" },
+      orderBy: { respondidoEm: "desc" },
+      include: { itens: { select: { pecaId: true } } },
+    }),
+    prisma.orcamentoCalha.findMany({ where: { osId, status: "aprovado" }, select: { precoTotal: true } }),
+    prisma.osPecaUtilizada.findMany({ where: { osId }, select: { pecaId: true, quantidade: true, valorUnitario: true } }),
+  ]);
+
+  const pecasNoOrcamento = new Set(orcamentoAprovado?.itens.map((i) => i.pecaId).filter(Boolean));
+  const orcamento = Number(orcamentoAprovado?.valorTotal ?? 0);
+  const calhas = orcamentosCalhaAprovados.reduce((soma, o) => soma + Number(o.precoTotal), 0);
+  const pecas = pecasUtilizadas
+    .filter((p) => !pecasNoOrcamento.has(p.pecaId))
+    .reduce((soma, p) => soma + Number(p.quantidade) * Number(p.valorUnitario), 0);
+  const total = Math.round((orcamento + calhas + pecas) * 100) / 100;
+
+  return { total, orcamento, calhas, pecas, temOrcamentoAprovado: !!orcamentoAprovado || orcamentosCalhaAprovados.length > 0 };
+}
+
 export async function criar(req: Request, res: Response) {
   const { id: osId } = req.params;
 
@@ -22,18 +49,11 @@ export async function criar(req: Request, res: Response) {
     return res.status(409).json({ erro: "Esta OS já possui uma fatura" });
   }
 
-  // Fatura = último orçamento normal aprovado + todos os orçamentos de calhas aprovados da OS.
-  const [orcamentoAprovado, orcamentosCalhaAprovados] = await Promise.all([
-    prisma.orcamento.findFirst({ where: { osId, status: "aprovado" }, orderBy: { respondidoEm: "desc" } }),
-    prisma.orcamentoCalha.findMany({ where: { osId, status: "aprovado" } }),
-  ]);
-  if (!orcamentoAprovado && orcamentosCalhaAprovados.length === 0) {
+  const devido = await valorDevidoDaOs(osId);
+  if (!devido.temOrcamentoAprovado) {
     return res.status(400).json({ erro: "É necessário um orçamento aprovado para gerar a fatura" });
   }
-
-  const valorTotal =
-    Number(orcamentoAprovado?.valorTotal ?? 0) +
-    orcamentosCalhaAprovados.reduce((soma, o) => soma + Number(o.precoTotal), 0);
+  const valorTotal = devido.total;
 
   const fatura = await prisma.$transaction(async (tx) => {
     const novaFatura = await tx.fatura.create({
@@ -354,4 +374,46 @@ export async function estornarBaixa(req: Request, res: Response) {
 
   if (!pagamento) return res.status(404).json({ erro: "Pagamento não encontrado" });
   res.json(pagamento);
+}
+
+/**
+ * Atualiza o valor da fatura da OS para o que ela deve hoje (ex.: orçamento
+ * aprovado depois da fatura, peça adicionada). Não deixa ficar abaixo do que já
+ * foi pago ou agendado.
+ */
+export async function sincronizarFatura(req: Request, res: Response) {
+  const { id: osId } = req.params;
+  const os = await prisma.ordemServico.findFirst({
+    where: { id: osId, empresaId: req.usuario!.empresaId },
+    include: { faturas: { orderBy: { emitidaEm: "asc" }, take: 1 } },
+  });
+  if (!os) return res.status(404).json({ erro: "Ordem de serviço não encontrada" });
+  const faturaOs = os.faturas[0];
+  if (!faturaOs) return res.status(400).json({ erro: "Esta OS ainda não tem fatura" });
+
+  const devido = await valorDevidoDaOs(osId);
+
+  const resultado = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT id FROM faturas WHERE id = ${faturaOs.id} FOR UPDATE`;
+    const fatura = await tx.fatura.findUniqueOrThrow({
+      where: { id: faturaOs.id },
+      include: { pagamentos: { where: { status: { not: "cancelado" } } } },
+    });
+    const comprometido = fatura.pagamentos.reduce((soma, p) => soma + Number(p.valor), 0);
+    if (devido.total + 0.01 < comprometido) return { erro: comprometido };
+
+    const pago = fatura.pagamentos.filter((p) => p.status === "pago").reduce((soma, p) => soma + Number(p.valor), 0);
+    return tx.fatura.update({
+      where: { id: fatura.id },
+      data: { valorTotal: devido.total, status: calcularStatusPagamento(devido.total, pago) },
+      include: { pagamentos: true },
+    });
+  });
+
+  if ("erro" in resultado) {
+    return res.status(400).json({
+      erro: `O novo valor (R$ ${devido.total.toFixed(2)}) é menor que o já pago/agendado (R$ ${Number(resultado.erro).toFixed(2)}). Remova pagamentos agendados antes.`,
+    });
+  }
+  res.json(resultado);
 }

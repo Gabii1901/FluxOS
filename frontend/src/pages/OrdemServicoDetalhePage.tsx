@@ -190,6 +190,19 @@ export function OrdemServicoDetalhePage() {
     }
   }
 
+  async function handleSincronizarFatura() {
+    setErroFatura(null);
+    setGerandoFatura(true);
+    try {
+      await api.patch(`/ordens-servico/${id}/faturas/sincronizar`);
+      await carregar();
+    } catch (e: any) {
+      setErroFatura(e?.response?.data?.erro ?? "Não foi possível atualizar a fatura.");
+    } finally {
+      setGerandoFatura(false);
+    }
+  }
+
   async function handleGerarFatura() {
     setErroFatura(null);
     setGerandoFatura(true);
@@ -320,14 +333,27 @@ export function OrdemServicoDetalhePage() {
     return <p className="px-6 py-10 text-sm text-red-600">Ordem de serviço não encontrada.</p>;
   }
 
-  // Mesma regra do backend: último orçamento normal aprovado + todos os de calhas aprovados.
+  // Mesma regra do backend (valorDevidoDaOs): último orçamento normal aprovado + todos os
+  // de calhas aprovados + peças utilizadas (menos as que já são itens do orçamento normal).
   const ultimoNormalAprovado = os.orcamentos
     .filter((o) => o.status === "aprovado")
     .sort((a, b) => (b.respondidoEm ?? "").localeCompare(a.respondidoEm ?? ""))[0];
   const calhasAprovados = os.orcamentosCalha.filter((o) => o.status === "aprovado");
   const temOrcamentoAprovado = !!ultimoNormalAprovado || calhasAprovados.length > 0;
-  const valorAFaturar =
-    Number(ultimoNormalAprovado?.valorTotal ?? 0) + calhasAprovados.reduce((soma, o) => soma + Number(o.precoTotal), 0);
+  const pecasNoOrcamento = new Set(ultimoNormalAprovado?.itens.map((i) => i.pecaId).filter(Boolean));
+  const valorOrcamentoNormal = Number(ultimoNormalAprovado?.valorTotal ?? 0);
+  const valorCalhas = calhasAprovados.reduce((soma, o) => soma + Number(o.precoTotal), 0);
+  const valorPecas = os.pecasUtilizadas
+    .filter((p) => !pecasNoOrcamento.has(p.peca.id))
+    .reduce((soma, p) => soma + Number(p.quantidade) * Number(p.valorUnitario), 0);
+  const valorAFaturar = Math.round((valorOrcamentoNormal + valorCalhas + valorPecas) * 100) / 100;
+  const composicaoValor = [
+    valorOrcamentoNormal > 0 ? `orçamento ${formatarMoeda(valorOrcamentoNormal)}` : null,
+    valorCalhas > 0 ? `calhas ${formatarMoeda(valorCalhas)}` : null,
+    valorPecas > 0 ? `peças ${formatarMoeda(valorPecas)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" + ");
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
@@ -683,7 +709,7 @@ export function OrdemServicoDetalhePage() {
           <>
             <p className="mb-3 text-sm text-slate-500">
               {temOrcamentoAprovado
-                ? `Gere a fatura a partir dos orçamentos aprovados (${formatarMoeda(valorAFaturar)}).`
+                ? `Gere a fatura a partir dos orçamentos aprovados e peças: ${formatarMoeda(valorAFaturar)} (${composicaoValor}).`
                 : "É necessário um orçamento aprovado para gerar a fatura."}
             </p>
             {podeCriarFinanceiro && (
@@ -709,8 +735,29 @@ export function OrdemServicoDetalhePage() {
             const saldoDisponivel = saldoAReceber - totalPendente;
             const aPrazo = metodoPagamento === "boleto";
 
+            const valorDesatualizado = Math.abs(Number(fatura.valorTotal) - valorAFaturar) > 0.009;
+
             return (
               <div key={fatura.id}>
+                {valorDesatualizado && (
+                  <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                    <p>
+                      O valor da OS mudou: <strong>{formatarMoeda(valorAFaturar)}</strong> ({composicaoValor}). A fatura
+                      está com {formatarMoeda(Number(fatura.valorTotal))}.
+                    </p>
+                    {podeEditarFinanceiro && (
+                      <button
+                        type="button"
+                        onClick={handleSincronizarFatura}
+                        disabled={gerandoFatura}
+                        className="mt-2 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+                      >
+                        {gerandoFatura ? "Atualizando..." : `Atualizar fatura para ${formatarMoeda(valorAFaturar)}`}
+                      </button>
+                    )}
+                    {erroFatura && <p className="mt-2 text-sm text-red-600">{erroFatura}</p>}
+                  </div>
+                )}
                 <div className="mb-3 flex items-center justify-between">
                   <div>
                     <p className="font-medium text-slate-900" style={{ fontVariantNumeric: "tabular-nums" }}>

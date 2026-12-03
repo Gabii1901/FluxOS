@@ -49,6 +49,11 @@ ordensServicoRoutes.post(
   requirePermissao("financeiro", "criar"),
   asyncHandler(faturasController.criar),
 );
+ordensServicoRoutes.patch(
+  "/:id/faturas/sincronizar",
+  requirePermissao("financeiro", "editar"),
+  asyncHandler(faturasController.sincronizarFatura),
+);
 ordensServicoRoutes.post(
   "/:id/entrega",
   requirePermissao("ordens_servico", "editar"),
