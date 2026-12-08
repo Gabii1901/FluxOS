@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { confirmar, perguntar } from "../lib/dialogo";
 
 type Ferramenta = "caneta" | "reta" | "seta" | "texto";
 
@@ -110,8 +111,9 @@ export function QuadroCroqui({
   function iniciar(e: PointerEvent<HTMLCanvasElement>) {
     const p = ponto(e);
     if (ferramenta === "texto") {
-      const texto = window.prompt("Texto:");
-      if (texto?.trim()) setTracos((t) => [...t, { tipo: "texto", cor, espessura, em: p, texto: texto.trim() }]);
+      void perguntar({ titulo: "Adicionar texto", rotuloCampo: "Texto", rotuloConfirmar: "Adicionar" }).then((texto) => {
+        if (texto) setTracos((t) => [...t, { tipo: "texto", cor, espessura, em: p, texto }]);
+      });
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -136,8 +138,8 @@ export function QuadroCroqui({
     setEmAndamento(null);
   }
 
-  function limpar() {
-    if (!window.confirm("Apagar todo o desenho?")) return;
+  async function limpar() {
+    if (!(await confirmar({ titulo: "Apagar todo o desenho?", rotuloConfirmar: "Apagar", perigo: true }))) return;
     setTracos([]);
     setTemFundo(false);
   }

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { CampoMoeda } from "../components/CampoMoeda";
 import { api } from "../lib/api";
 import type { MaterialChapa } from "../types/calha";
+import { confirmar } from "../lib/dialogo";
 
 const campo = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900";
 const rotulo = "mb-1 block text-sm font-medium text-slate-700";
@@ -72,7 +73,7 @@ export function CalhaMateriaisPage() {
   }
 
   async function handleRemover(id: string) {
-    if (!window.confirm("Remover esse material?")) return;
+    if (!(await confirmar({ titulo: "Remover esse material?", rotuloConfirmar: "Remover", perigo: true }))) return;
     await api.delete(`/calhas/materiais/${id}`);
     carregar();
   }

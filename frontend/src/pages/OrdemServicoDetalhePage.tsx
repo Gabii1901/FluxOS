@@ -17,6 +17,7 @@ import { STATUS_ORCAMENTO_LABEL } from "../types/orcamento";
 import { STATUS_ORCAMENTO_CALHA_LABEL, type OrcamentoCalhaResumo } from "../types/calha";
 import { STATUS_PAGAMENTO_LABEL, STATUS_PARCELA_LABEL } from "../types/faturamento";
 import type { Peca } from "../types/peca";
+import { confirmar } from "../lib/dialogo";
 
 function formatarMoeda(valor: number) {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -119,7 +120,15 @@ export function OrdemServicoDetalhePage() {
   }
 
   async function handleRemoverPeca(itemId: string) {
-    if (!window.confirm("Remover essa peça da OS? Ela volta para o estoque.")) return;
+    if (
+      !(await confirmar({
+        titulo: "Remover essa peça da OS?",
+        mensagem: "Ela volta para o estoque.",
+        rotuloConfirmar: "Remover peça",
+        perigo: true,
+      }))
+    )
+      return;
     await api.delete(`/ordens-servico/${id}/pecas/${itemId}`);
     await carregar();
   }
@@ -183,10 +192,18 @@ export function OrdemServicoDetalhePage() {
   }
 
   async function handleUnificarCalhas(ids: string[]) {
+    const numeros = (os?.orcamentosCalha ?? [])
+      .filter((o) => ids.includes(o.id))
+      .map((o) => o.numero)
+      .sort((a, b) => a - b)
+      .map((n) => `#${n}`);
     if (
-      !window.confirm(
-        `Unificar ${ids.length} orçamentos de calhas em um só? Os itens, a mão de obra e as despesas vão para o orçamento de menor número e os outros são excluídos.`,
-      )
+      !(await confirmar({
+        titulo: `Unificar ${ids.length} orçamentos de calhas?`,
+        mensagem: `Os itens, a mão de obra e as despesas vão para o ${numeros[0]}. Os outros orçamentos são excluídos.`,
+        destaques: numeros,
+        rotuloConfirmar: `Unificar no ${numeros[0]}`,
+      }))
     )
       return;
     setErroCalhas(null);
@@ -212,7 +229,14 @@ export function OrdemServicoDetalhePage() {
   }
 
   async function handleDesvincularCalhas(orcamentoId: string) {
-    if (!window.confirm("Desvincular esse orçamento de calhas da OS? Ele continua existindo na lista de calhas.")) return;
+    if (
+      !(await confirmar({
+        titulo: "Desvincular da OS?",
+        mensagem: "O orçamento de calhas continua existindo na lista de calhas.",
+        rotuloConfirmar: "Desvincular",
+      }))
+    )
+      return;
     setAtualizandoOrcamentoId(orcamentoId);
     try {
       await api.patch(`/calhas/orcamentos/${orcamentoId}`, { osId: null });
@@ -290,7 +314,7 @@ export function OrdemServicoDetalhePage() {
   }
 
   async function handleRemoverPagamento(pagamentoId: string) {
-    if (!window.confirm("Remover esse pagamento agendado?")) return;
+    if (!(await confirmar({ titulo: "Remover esse pagamento agendado?", rotuloConfirmar: "Remover", perigo: true }))) return;
     setAtualizandoPagamentoId(pagamentoId);
     try {
       await api.delete(`/faturas/pagamentos/${pagamentoId}`);
@@ -333,7 +357,7 @@ export function OrdemServicoDetalhePage() {
   }
 
   async function handleRemoverFoto(fotoId: string) {
-    if (!window.confirm("Remover essa foto?")) return;
+    if (!(await confirmar({ titulo: "Remover essa foto?", rotuloConfirmar: "Remover foto", perigo: true }))) return;
     await api.delete(`/ordens-servico/${id}/fotos/${fotoId}`);
     await carregar();
   }

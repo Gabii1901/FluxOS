@@ -22,6 +22,7 @@ import {
 } from "../types/calha";
 import type { Cliente } from "../types/cliente";
 import type { UsuarioResumo } from "../types/usuario";
+import { confirmar, avisarErro } from "../lib/dialogo";
 
 function formatarMoeda(valor: number) {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -128,7 +129,7 @@ export function CalhaOrcamentoDetalhePage() {
   }
 
   async function handleRemoverItem(itemId: string) {
-    if (!window.confirm("Remover esse item do orçamento?")) return;
+    if (!(await confirmar({ titulo: "Remover esse item do orçamento?", rotuloConfirmar: "Remover", perigo: true }))) return;
     await api.delete(`/calhas/orcamentos/${id}/itens/${itemId}`);
     recarregar();
   }
@@ -143,18 +144,18 @@ export function CalhaOrcamentoDetalhePage() {
       setDesenhosItemId(null);
       recarregar();
     } catch (e: any) {
-      window.alert(e?.response?.data?.erro ?? "Não foi possível salvar os desenhos.");
+      void avisarErro("Não foi possível salvar os desenhos", e, "Tente novamente.");
     }
   }
 
   async function handleRemoverDespesa(despesaId: string) {
-    if (!window.confirm("Remover essa despesa do orçamento?")) return;
+    if (!(await confirmar({ titulo: "Remover essa despesa do orçamento?", rotuloConfirmar: "Remover", perigo: true }))) return;
     await api.delete(`/calhas/orcamentos/${id}/despesas/${despesaId}`);
     recarregar();
   }
 
   async function handleRemoverMaoDeObra(maoDeObraId: string) {
-    if (!window.confirm("Remover essa mão de obra do orçamento?")) return;
+    if (!(await confirmar({ titulo: "Remover essa mão de obra do orçamento?", rotuloConfirmar: "Remover", perigo: true }))) return;
     await api.delete(`/calhas/orcamentos/${id}/mao-de-obra/${maoDeObraId}`);
     recarregar();
   }

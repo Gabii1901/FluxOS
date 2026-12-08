@@ -5,6 +5,7 @@ import { usePermissao } from "../hooks/usePermissao";
 import { NIVEL_PAPEL, PAPEL_LABEL, type Papel } from "../types/auth";
 import { api } from "../lib/api";
 import type { UsuarioResumo } from "../types/usuario";
+import { avisar } from "../lib/dialogo";
 
 const TODOS_PAPEIS: Papel[] = ["desenvolvedor", "admin", "colaborador"];
 type FiltroStatus = "todos" | "ativos" | "inativos";
@@ -91,10 +92,12 @@ export function UsuariosPage() {
       } else {
         const { data } = await api.post<{ contaExistente?: boolean }>("/usuarios", { nome, email, senha, papel });
         if (data.contaExistente) {
-          window.alert(
-            `O e-mail ${email} já tinha cadastro no FluxOS, então foi só liberado o acesso a esta empresa.\n\n` +
-              "A senha digitada NÃO foi usada: a pessoa entra com a senha que já tinha.",
-          );
+          await avisar({
+            titulo: "Acesso liberado",
+            mensagem:
+              `O e-mail ${email} já tinha cadastro no FluxOS, então foi só liberado o acesso a esta empresa.\n\n` +
+              "A senha digitada não foi usada: a pessoa entra com a senha que já tinha.",
+          });
         }
       }
       await carregarUsuarios();

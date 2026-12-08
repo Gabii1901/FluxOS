@@ -6,6 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { api, urlArquivo } from "../lib/api";
 import { consultarCnpj, formatarDocumento, resumoCnpj } from "../lib/cnpj";
 import type { DadosEmpresa } from "../types/empresa";
+import { confirmar } from "../lib/dialogo";
 
 const campo =
   "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900";
@@ -207,7 +208,7 @@ export function DadosEmpresaPage() {
   }
 
   async function handleRemoverLogo() {
-    if (!window.confirm("Remover a logo da empresa?")) return;
+    if (!(await confirmar({ titulo: "Remover a logo da empresa?", rotuloConfirmar: "Remover logo", perigo: true }))) return;
     setEnviandoLogo(true);
     try {
       const { data } = await api.delete<DadosEmpresa>(`${baseUrl}/logo`);
@@ -436,7 +437,15 @@ function SecaoAssinatura({
   }
 
   async function remover() {
-    if (!window.confirm("Remover a assinatura? Os recibos passam a sair sem assinatura.")) return;
+    if (
+      !(await confirmar({
+        titulo: "Remover a assinatura?",
+        mensagem: "Os recibos passam a sair sem assinatura.",
+        rotuloConfirmar: "Remover assinatura",
+        perigo: true,
+      }))
+    )
+      return;
     const { data } = await api.delete<DadosEmpresa>("/empresa/assinatura");
     onAtualizada(data);
   }

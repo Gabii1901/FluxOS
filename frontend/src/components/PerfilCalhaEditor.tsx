@@ -4,6 +4,7 @@ import type { DesenhoPerfil, SegmentoPerfil } from "../types/calha";
 import { PerfilCalhaDesenho } from "./PerfilCalhaDesenho";
 import { PerfilMaoLivre } from "./PerfilMaoLivre";
 import { QuadroCroqui } from "./QuadroCroqui";
+import { confirmar, avisar, perguntar } from "../lib/dialogo";
 
 const DIRECOES: { graus: number; seta: string }[] = [
   { graus: 0, seta: "→" },
@@ -91,9 +92,9 @@ export function PerfilCalhaEditor({
     setAba("mao");
   }
 
-  function removerDesenho() {
+  async function removerDesenho() {
     if (ativo === 0) return;
-    if (!window.confirm(`Remover "${desenhos[ativo].nome}"?`)) return;
+    if (!(await confirmar({ titulo: `Remover "${desenhos[ativo].nome}"?`, rotuloConfirmar: "Remover", perigo: true }))) return;
     setDesenhos((lista) => lista.filter((_, i) => i !== ativo));
     setAtivo(0);
   }
@@ -104,8 +105,8 @@ export function PerfilCalhaEditor({
     setVersaoCroqui((v) => v + 1);
   }
 
-  function removerCroqui() {
-    if (!window.confirm(`Remover o croqui ${croquiAtivo + 1}?`)) return;
+  async function removerCroqui() {
+    if (!(await confirmar({ titulo: `Remover o croqui ${croquiAtivo + 1}?`, rotuloConfirmar: "Remover", perigo: true }))) return;
     setCroquis((lista) => {
       const restante = lista.filter((_, i) => i !== croquiAtivo);
       return restante.length ? restante : [null];
@@ -123,13 +124,18 @@ export function PerfilCalhaEditor({
   }
 
   async function handleSalvarComoModelo() {
-    if (segmentos.length === 0) return window.alert("Desenhe o perfil antes de salvar como modelo.");
-    const nome = window.prompt("Nome do modelo:", ativo === 0 ? nomeInicial ?? "" : desenhos[ativo].nome);
+    if (segmentos.length === 0) return void avisar({ titulo: "Desenhe o perfil antes de salvar como modelo." });
+    const nome = await perguntar({
+      titulo: "Salvar como modelo",
+      rotuloCampo: "Nome do modelo",
+      valorInicial: ativo === 0 ? nomeInicial ?? "" : desenhos[ativo].nome,
+      rotuloConfirmar: "Salvar modelo",
+    });
     if (!nome) return;
     setSalvando(true);
     try {
       await api.post("/calhas/perfis", { nome, segmentos });
-      window.alert("Modelo salvo.");
+      void avisar({ titulo: "Modelo salvo", destaques: [nome] });
     } finally {
       setSalvando(false);
     }

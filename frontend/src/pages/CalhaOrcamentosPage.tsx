@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { aguardarDescarteOrcamentoCalha } from "../lib/descarteOrcamentoCalha";
 import { STATUS_ORCAMENTO_CALHA_LABEL, type OrcamentoCalhaResumo, type StatusOrcamentoCalha } from "../types/calha";
+import { confirmar, avisarErro } from "../lib/dialogo";
 
 function formatarMoeda(valor: string) {
   return Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -53,12 +54,21 @@ export function CalhaOrcamentosPage() {
 
   async function handleExcluir(evento: React.MouseEvent, id: string) {
     evento.stopPropagation();
-    if (!window.confirm("Excluir esse orçamento? Essa ação não pode ser desfeita.")) return;
+    const numero = orcamentos.find((o) => o.id === id)?.numero;
+    if (
+      !(await confirmar({
+        titulo: numero ? `Excluir o orçamento #${numero}?` : "Excluir esse orçamento?",
+        mensagem: "Essa ação não pode ser desfeita.",
+        rotuloConfirmar: "Excluir",
+        perigo: true,
+      }))
+    )
+      return;
     try {
       await api.delete(`/calhas/orcamentos/${id}`);
       carregar();
     } catch (e: any) {
-      window.alert(e?.response?.data?.erro ?? "Não foi possível excluir o orçamento.");
+      void avisarErro("Não foi possível excluir o orçamento", e, "Tente novamente.");
     }
   }
 
@@ -69,9 +79,12 @@ export function CalhaOrcamentosPage() {
   async function handleUnificar() {
     const numeros = [...orcamentosSelecionados].sort((a, b) => a.numero - b.numero).map((o) => `#${o.numero}`);
     if (
-      !window.confirm(
-        `Unificar os orçamentos ${numeros.join(", ")} no ${numeros[0]}? Os itens, a mão de obra e as despesas vão para o ${numeros[0]} e os outros são excluídos.`,
-      )
+      !(await confirmar({
+        titulo: `Unificar ${numeros.length} orçamentos?`,
+        mensagem: `Os itens, a mão de obra e as despesas vão para o ${numeros[0]}. Os outros orçamentos são excluídos.`,
+        destaques: numeros,
+        rotuloConfirmar: `Unificar no ${numeros[0]}`,
+      }))
     )
       return;
     setUnificando(true);
@@ -80,7 +93,7 @@ export function CalhaOrcamentosPage() {
       setSelecionados([]);
       navigate(`/orcamento-calhas/${resposta.data.id}`);
     } catch (e: any) {
-      window.alert(e?.response?.data?.erro ?? "Não foi possível unificar os orçamentos.");
+      void avisarErro("Não foi possível unificar os orçamentos", e, "Tente novamente.");
     } finally {
       setUnificando(false);
     }

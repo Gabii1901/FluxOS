@@ -4,6 +4,7 @@ import { CampoSenha } from "../components/CampoSenha";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../lib/api";
 import { PLANO_LABEL, type Plano, type StatusAssinatura } from "../types/auth";
+import { confirmar, avisarErro } from "../lib/dialogo";
 
 interface EmpresaResumo {
   id: string;
@@ -36,12 +37,19 @@ export function AdminEmpresasPage() {
   const [acessandoId, setAcessandoId] = useState<string | null>(null);
 
   async function handleAcessar(empresa: EmpresaResumo) {
-    if (!window.confirm(`Entrar no sistema de "${empresa.nome}"? Você volta para a sua empresa pelo seletor no menu.`)) return;
+    if (
+      !(await confirmar({
+        titulo: `Entrar no sistema de "${empresa.nome}"?`,
+        mensagem: "Você volta para a sua empresa pelo seletor no menu.",
+        rotuloConfirmar: "Entrar",
+      }))
+    )
+      return;
     setAcessandoId(empresa.id);
     try {
       await acessarEmpresaComoDev(empresa.id);
     } catch (e: any) {
-      window.alert(e?.response?.data?.erro ?? "Não foi possível acessar a empresa.");
+      void avisarErro("Não foi possível acessar a empresa", e, "Tente novamente.");
       setAcessandoId(null);
     }
   }
@@ -52,7 +60,8 @@ export function AdminEmpresasPage() {
       novoStatus === "cancelado"
         ? `Bloquear o acesso de "${empresa.nome}"?`
         : `Liberar o acesso de "${empresa.nome}"?`;
-    if (!window.confirm(confirmacao)) return;
+    const bloquear = novoStatus === "cancelado";
+    if (!(await confirmar({ titulo: confirmacao, rotuloConfirmar: bloquear ? "Bloquear" : "Liberar", perigo: bloquear }))) return;
 
     setAtualizandoId(empresa.id);
     try {

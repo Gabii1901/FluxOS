@@ -112,3 +112,16 @@ body {
     content: none;
   }
 }
+
+/* Diálogos do sistema (components/Dialogos.tsx). */
+@keyframes dialogo-fundo-entra {
+  from { opacity: 0; }
+}
+@keyframes dialogo-painel-entra {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+.dialogo-fundo { animation: dialogo-fundo-entra 120ms ease-out; }
+.dialogo-painel { animation: dialogo-painel-entra 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .dialogo-fundo, .dialogo-painel { animation: none; }
+}

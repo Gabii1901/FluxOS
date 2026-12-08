@@ -15,6 +15,7 @@ import {
   type ResumoContasReceber,
   type SituacaoReceber,
 } from "../types/contaReceber";
+import { confirmar, escolher } from "../lib/dialogo";
 
 const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const data = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "—");
@@ -194,7 +195,14 @@ export function ContasReceberPage() {
   }
 
   async function desfazer(item: ItemReceber) {
-    if (!window.confirm("Desfazer o recebimento? A conta volta a ficar em aberto.")) return;
+    if (
+      !(await confirmar({
+        titulo: "Desfazer o recebimento?",
+        mensagem: "A conta volta a ficar em aberto.",
+        rotuloConfirmar: "Desfazer recebimento",
+      }))
+    )
+      return;
     setProcessandoId(item.id);
     try {
       await api.patch(item.origem === "avulsa" ? `/contas-receber/${item.id}/reabrir` : `/faturas/pagamentos/${item.id}/estornar`, {});
@@ -207,14 +215,24 @@ export function ContasReceberPage() {
   async function excluir(item: ItemReceber) {
     let proximas = false;
     if (item.grupoParcelasId) {
-      const escolha = window.prompt(
-        `Essa é a parcela ${item.parcela}/${item.totalParcelas}.\n\nDigite 1 para excluir só esta parcela\nDigite 2 para excluir esta e as próximas em aberto`,
-        "1",
-      );
+      const escolha = await escolher({
+        titulo: "Excluir parcela",
+        mensagem: `Essa é a parcela ${item.parcela}/${item.totalParcelas}.`,
+        opcoes: [
+          { valor: "esta", rotulo: "Excluir só esta parcela", perigo: true },
+          { valor: "proximas", rotulo: "Excluir esta e as próximas em aberto", perigo: true },
+        ],
+      });
       if (escolha === null) return;
-      if (escolha.trim() === "2") proximas = true;
-      else if (escolha.trim() !== "1") return;
-    } else if (!window.confirm("Excluir essa conta a receber? Essa ação não pode ser desfeita.")) {
+      proximas = escolha === "proximas";
+    } else if (
+      !(await confirmar({
+        titulo: "Excluir conta a receber?",
+        mensagem: "Essa ação não pode ser desfeita.",
+        rotuloConfirmar: "Excluir",
+        perigo: true,
+      }))
+    ) {
       return;
     }
     setProcessandoId(item.id);

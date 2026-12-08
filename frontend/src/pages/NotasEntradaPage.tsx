@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { usePermissao } from "../hooks/usePermissao";
 import { api } from "../lib/api";
 import type { NotaEntrada, NotaEntradaDetalhe } from "../types/notaEntrada";
+import { confirmar, avisarErro } from "../lib/dialogo";
 
 function moeda(valor: string | number) {
   return Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -28,11 +29,14 @@ export function NotasEntradaPage() {
   const [excluindo, setExcluindo] = useState(false);
 
   async function excluir(nota: NotaEntradaDetalhe) {
-    const confirmou = window.confirm(
-      `Excluir a NF-e ${nota.numero}?\n\n` +
+    const confirmou = await confirmar({
+      titulo: `Excluir a NF-e ${nota.numero}?`,
+      mensagem:
         "Isso desfaz o lançamento: tira do estoque o que entrou, apaga as contas a pagar geradas " +
         "e remove os produtos cadastrados por esta nota (se não foram usados em mais nada).",
-    );
+      rotuloConfirmar: "Excluir nota",
+      perigo: true,
+    });
     if (!confirmou) return;
     setExcluindo(true);
     try {
@@ -40,7 +44,7 @@ export function NotasEntradaPage() {
       setNotas((atual) => atual.filter((n) => n.id !== nota.id));
       setAberta(null);
     } catch (e: any) {
-      window.alert(e?.response?.data?.erro ?? "Não foi possível excluir a nota.");
+      void avisarErro("Não foi possível excluir a nota", e, "Tente novamente.");
     } finally {
       setExcluindo(false);
     }

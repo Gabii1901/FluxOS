@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { PAPEL_LABEL, type Papel } from "../types/auth";
+import { confirmar, avisarErro } from "../lib/dialogo";
 
 interface Vinculo {
   id: string;
@@ -52,13 +53,21 @@ export function UsuariosComAcesso({ empresaId }: { empresaId: string }) {
   }
 
   async function handleRemover(v: Vinculo) {
-    if (!window.confirm(`Remover o acesso de ${v.nome} (${v.email}) a esta empresa?`)) return;
+    if (
+      !(await confirmar({
+        titulo: "Remover acesso?",
+        mensagem: `${v.nome} (${v.email}) deixa de acessar esta empresa.`,
+        rotuloConfirmar: "Remover acesso",
+        perigo: true,
+      }))
+    )
+      return;
     setRemovendoId(v.id);
     try {
       await api.delete(`/admin/empresas/${empresaId}/usuarios/${v.id}`);
       await carregar();
     } catch (e: any) {
-      window.alert(e?.response?.data?.erro ?? "Não foi possível remover o acesso.");
+      void avisarErro("Não foi possível remover o acesso", e, "Tente novamente.");
     } finally {
       setRemovendoId(null);
     }

@@ -15,6 +15,7 @@ import {
   type ResumoContasPagar,
   type StatusContaPagar,
 } from "../types/contaPagar";
+import { confirmar, escolher } from "../lib/dialogo";
 
 function formatarMoeda(valor: number) {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -246,7 +247,14 @@ export function ContasPagarPage() {
   }
 
   async function handleReabrir(conta: ContaPagar) {
-    if (!window.confirm("Desfazer o pagamento dessa conta?")) return;
+    if (
+      !(await confirmar({
+        titulo: "Desfazer o pagamento?",
+        mensagem: "A conta volta a ficar em aberto.",
+        rotuloConfirmar: "Desfazer pagamento",
+      }))
+    )
+      return;
     setProcessandoId(conta.id);
     try {
       await api.patch(`/contas-pagar/${conta.id}/reabrir`, {});
@@ -259,15 +267,24 @@ export function ContasPagarPage() {
   async function handleExcluir(conta: ContaPagar) {
     let proximas = false;
     if (conta.grupoRecorrenciaId) {
-      const escolha = window.prompt(
-        `Essa conta é a parcela ${conta.parcela}/${conta.totalParcelas} de uma recorrência.\n\n` +
-          "Digite 1 para excluir só esta parcela\nDigite 2 para excluir esta e as próximas em aberto",
-        "1",
-      );
+      const escolha = await escolher({
+        titulo: "Excluir parcela",
+        mensagem: `Essa conta é a parcela ${conta.parcela}/${conta.totalParcelas} de uma recorrência.`,
+        opcoes: [
+          { valor: "esta", rotulo: "Excluir só esta parcela", perigo: true },
+          { valor: "proximas", rotulo: "Excluir esta e as próximas em aberto", perigo: true },
+        ],
+      });
       if (escolha === null) return;
-      if (escolha.trim() === "2") proximas = true;
-      else if (escolha.trim() !== "1") return;
-    } else if (!window.confirm("Excluir essa conta? Essa ação não pode ser desfeita.")) {
+      proximas = escolha === "proximas";
+    } else if (
+      !(await confirmar({
+        titulo: "Excluir conta?",
+        mensagem: "Essa ação não pode ser desfeita.",
+        rotuloConfirmar: "Excluir",
+        perigo: true,
+      }))
+    ) {
       return;
     }
 
@@ -291,7 +308,15 @@ export function ContasPagarPage() {
   }
 
   async function handleRemoverCategoria(categoria: CategoriaContaPagar) {
-    if (!window.confirm(`Remover a categoria "${categoria.nome}"? As contas já lançadas continuam com ela.`)) return;
+    if (
+      !(await confirmar({
+        titulo: `Remover a categoria "${categoria.nome}"?`,
+        mensagem: "As contas já lançadas continuam com ela.",
+        rotuloConfirmar: "Remover",
+        perigo: true,
+      }))
+    )
+      return;
     await api.delete(`/contas-pagar/categorias/${categoria.id}`);
     if (form.categoriaId === categoria.id) atualizarForm("categoriaId", "");
     if (filtroCategoria === categoria.id) setFiltroCategoria("");
