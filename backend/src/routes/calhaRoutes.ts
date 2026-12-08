@@ -25,6 +25,7 @@ calhaRoutes.delete("/perfis/:id", apagar, asyncHandler(calhaController.apagarPer
 
 calhaRoutes.get("/orcamentos", ver, asyncHandler(calhaController.listarOrcamentos));
 calhaRoutes.post("/orcamentos", criar, asyncHandler(calhaController.criarOrcamento));
+calhaRoutes.post("/orcamentos/unificar", editar, asyncHandler(calhaController.unificarOrcamentos));
 calhaRoutes.get("/orcamentos/:id", ver, asyncHandler(calhaController.buscarOrcamento));
 calhaRoutes.patch("/orcamentos/:id", editar, asyncHandler(calhaController.atualizarOrcamento));
 calhaRoutes.delete("/orcamentos/:id/se-vazio", criar, asyncHandler(calhaController.descartarOrcamentoVazio));

@@ -61,7 +61,9 @@ export function OrdemServicoDetalhePage() {
   const [criandoCalhas, setCriandoCalhas] = useState(false);
   const [mostrarVincularCalhas, setMostrarVincularCalhas] = useState(false);
   const [calhasDisponiveis, setCalhasDisponiveis] = useState<OrcamentoCalhaResumo[]>([]);
-  const [calhaParaVincular, setCalhaParaVincular] = useState("");
+  const [calhasParaVincular, setCalhasParaVincular] = useState<string[]>([]);
+  const [vinculandoCalhas, setVinculandoCalhas] = useState(false);
+  const [unificandoCalhas, setUnificandoCalhas] = useState(false);
   const [erroCalhas, setErroCalhas] = useState<string | null>(null);
 
   const [gerandoFatura, setGerandoFatura] = useState(false);
@@ -146,7 +148,7 @@ export function OrdemServicoDetalhePage() {
 
   async function handleAbrirVincularCalhas() {
     setErroCalhas(null);
-    setCalhaParaVincular("");
+    setCalhasParaVincular([]);
     setMostrarVincularCalhas(true);
     try {
       const resposta = await api.get<OrcamentoCalhaResumo[]>("/calhas/orcamentos?semOs=true");
@@ -157,15 +159,45 @@ export function OrdemServicoDetalhePage() {
     }
   }
 
+  function alternarCalhaParaVincular(orcamentoId: string) {
+    setCalhasParaVincular((atuais) =>
+      atuais.includes(orcamentoId) ? atuais.filter((x) => x !== orcamentoId) : [...atuais, orcamentoId],
+    );
+  }
+
   async function handleVincularCalhas() {
-    if (!calhaParaVincular) return;
+    if (calhasParaVincular.length === 0) return;
     setErroCalhas(null);
+    setVinculandoCalhas(true);
     try {
-      await api.patch(`/calhas/orcamentos/${calhaParaVincular}`, { osId: id });
+      for (const orcamentoId of calhasParaVincular) {
+        await api.patch(`/calhas/orcamentos/${orcamentoId}`, { osId: id });
+      }
       setMostrarVincularCalhas(false);
-      await carregar();
     } catch (e: any) {
       setErroCalhas(e?.response?.data?.erro ?? "Não foi possível vincular o orçamento.");
+    } finally {
+      setVinculandoCalhas(false);
+      await carregar();
+    }
+  }
+
+  async function handleUnificarCalhas(ids: string[]) {
+    if (
+      !window.confirm(
+        `Unificar ${ids.length} orçamentos de calhas em um só? Os itens, a mão de obra e as despesas vão para o orçamento de menor número e os outros são excluídos.`,
+      )
+    )
+      return;
+    setErroCalhas(null);
+    setUnificandoCalhas(true);
+    try {
+      await api.post("/calhas/orcamentos/unificar", { ids });
+      await carregar();
+    } catch (e: any) {
+      setErroCalhas(e?.response?.data?.erro ?? "Não foi possível unificar os orçamentos.");
+    } finally {
+      setUnificandoCalhas(false);
     }
   }
 
@@ -347,6 +379,21 @@ export function OrdemServicoDetalhePage() {
     .filter((p) => !pecasNoOrcamento.has(p.peca.id))
     .reduce((soma, p) => soma + Number(p.quantidade) * Number(p.valorUnitario), 0);
   const valorAFaturar = Math.round((valorOrcamentoNormal + valorCalhas + valorPecas) * 100) / 100;
+  // Soma de todos os orçamentos da OS que ainda valem (fora recusados/expirados), aprovados ou não.
+  const normaisValidos = podeVerOrcamentos
+    ? os.orcamentos.filter((o) => o.status !== "recusado" && o.status !== "expirado")
+    : [];
+  const calhasValidos = podeVerCalhas ? os.orcamentosCalha.filter((o) => o.status !== "recusado") : [];
+  const totalOrcamentos =
+    Math.round(
+      (normaisValidos.reduce((soma, o) => soma + Number(o.valorTotal), 0) +
+        calhasValidos.reduce((soma, o) => soma + Number(o.precoTotal), 0)) *
+        100,
+    ) / 100;
+  const quantidadeOrcamentosValidos = normaisValidos.length + calhasValidos.length;
+  const totalAprovado =
+    Math.round(((podeVerOrcamentos ? valorOrcamentoNormal : 0) + (podeVerCalhas ? valorCalhas : 0)) * 100) / 100;
+  const calhasUnificaveis = calhasValidos.map((o) => o.id);
   const composicaoValor = [
     valorOrcamentoNormal > 0 ? `orçamento ${formatarMoeda(valorOrcamentoNormal)}` : null,
     valorCalhas > 0 ? `calhas ${formatarMoeda(valorCalhas)}` : null,
@@ -543,28 +590,55 @@ export function OrdemServicoDetalhePage() {
         {mostrarVincularCalhas && (
           <div className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-end">
             <div className="flex-1">
-              <label className="mb-1 block text-xs font-medium text-slate-600">Orçamento de calhas sem OS</label>
-              <select
-                value={calhaParaVincular}
-                onChange={(e) => setCalhaParaVincular(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
-              >
-                <option value="">
-                  {calhasDisponiveis.length === 0 ? "Nenhum orçamento de calhas disponível" : "Selecione..."}
-                </option>
-                {calhasDisponiveis.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    #{o.numero} · {o.cliente?.nome ?? "Sem cliente"} · {formatarMoeda(Number(o.precoTotal))}
-                  </option>
-                ))}
-              </select>
+              <p className="mb-1 text-xs font-medium text-slate-600">
+                Orçamentos de calhas sem OS <span className="font-normal text-slate-400">(marque um ou mais)</span>
+              </p>
+              {calhasDisponiveis.length === 0 ? (
+                <p className="text-sm text-slate-500">Nenhum orçamento de calhas disponível.</p>
+              ) : (
+                <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-300 bg-white">
+                  {calhasDisponiveis.map((o) => (
+                    <li key={o.id}>
+                      <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50">
+                        <input
+                          type="checkbox"
+                          checked={calhasParaVincular.includes(o.id)}
+                          onChange={() => alternarCalhaParaVincular(o.id)}
+                        />
+                        <span className="flex-1 text-slate-700">
+                          #{o.numero} · {o.cliente?.nome ?? "Sem cliente"} · {STATUS_ORCAMENTO_CALHA_LABEL[o.status]}
+                        </span>
+                        <span className="text-slate-900" style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {formatarMoeda(Number(o.precoTotal))}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {calhasParaVincular.length > 1 && (
+                <p className="mt-2 text-xs text-slate-600">
+                  {calhasParaVincular.length} selecionados ·{" "}
+                  <span className="font-medium text-slate-900" style={{ fontVariantNumeric: "tabular-nums" }}>
+                    {formatarMoeda(
+                      calhasDisponiveis
+                        .filter((o) => calhasParaVincular.includes(o.id))
+                        .reduce((soma, o) => soma + Number(o.precoTotal), 0),
+                    )}
+                  </span>
+                </p>
+              )}
             </div>
             <button
               onClick={handleVincularCalhas}
-              disabled={!calhaParaVincular}
+              disabled={calhasParaVincular.length === 0 || vinculandoCalhas}
               className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-40"
             >
-              Vincular
+              {vinculandoCalhas
+                ? "Vinculando..."
+                : calhasParaVincular.length > 1
+                  ? `Vincular ${calhasParaVincular.length}`
+                  : "Vincular"}
             </button>
             <button
               onClick={() => setMostrarVincularCalhas(false)}
@@ -697,6 +771,30 @@ export function OrdemServicoDetalhePage() {
               </li>
             ))}
           </ul>
+        )}
+
+        {quantidadeOrcamentosValidos > 1 && (
+          <div className="mt-1 flex flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-900" style={{ fontVariantNumeric: "tabular-nums" }}>
+                Total dos {quantidadeOrcamentosValidos} orçamentos: {formatarMoeda(totalOrcamentos)}
+              </p>
+              {totalAprovado > 0 && Math.abs(totalAprovado - totalOrcamentos) > 0.009 && (
+                <p className="text-xs text-slate-500" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  Aprovado: {formatarMoeda(totalAprovado)}
+                </p>
+              )}
+            </div>
+            {podeEditarCalhas && calhasUnificaveis.length > 1 && os.faturas.length === 0 && (
+              <button
+                onClick={() => handleUnificarCalhas(calhasUnificaveis)}
+                disabled={unificandoCalhas}
+                className="self-start rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 sm:self-auto"
+              >
+                {unificandoCalhas ? "Unificando..." : `Unificar ${calhasUnificaveis.length} orçamentos de calhas`}
+              </button>
+            )}
+          </div>
         )}
       </div>
       )}

@@ -20,6 +20,11 @@ export function CalhaOrcamentosPage() {
   const [orcamentos, setOrcamentos] = useState<OrcamentoCalhaResumo[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [criando, setCriando] = useState(false);
+  const [selecionados, setSelecionados] = useState<string[]>([]);
+  const [unificando, setUnificando] = useState(false);
+
+  const orcamentosSelecionados = orcamentos.filter((o) => selecionados.includes(o.id));
+  const totalSelecionado = orcamentosSelecionados.reduce((soma, o) => soma + Number(o.precoTotal), 0);
 
   useEffect(() => {
     carregar();
@@ -29,7 +34,10 @@ export function CalhaOrcamentosPage() {
     setCarregando(true);
     return aguardarDescarteOrcamentoCalha()
       .then(() => api.get<OrcamentoCalhaResumo[]>("/calhas/orcamentos"))
-      .then((resposta) => setOrcamentos(resposta.data))
+      .then((resposta) => {
+        setOrcamentos(resposta.data);
+        setSelecionados((atuais) => atuais.filter((id) => resposta.data.some((o) => o.id === id)));
+      })
       .finally(() => setCarregando(false));
   }
 
@@ -51,6 +59,30 @@ export function CalhaOrcamentosPage() {
       carregar();
     } catch (e: any) {
       window.alert(e?.response?.data?.erro ?? "Não foi possível excluir o orçamento.");
+    }
+  }
+
+  function alternarSelecao(id: string) {
+    setSelecionados((atuais) => (atuais.includes(id) ? atuais.filter((x) => x !== id) : [...atuais, id]));
+  }
+
+  async function handleUnificar() {
+    const numeros = [...orcamentosSelecionados].sort((a, b) => a.numero - b.numero).map((o) => `#${o.numero}`);
+    if (
+      !window.confirm(
+        `Unificar os orçamentos ${numeros.join(", ")} no ${numeros[0]}? Os itens, a mão de obra e as despesas vão para o ${numeros[0]} e os outros são excluídos.`,
+      )
+    )
+      return;
+    setUnificando(true);
+    try {
+      const resposta = await api.post("/calhas/orcamentos/unificar", { ids: selecionados });
+      setSelecionados([]);
+      navigate(`/orcamento-calhas/${resposta.data.id}`);
+    } catch (e: any) {
+      window.alert(e?.response?.data?.erro ?? "Não foi possível unificar os orçamentos.");
+    } finally {
+      setUnificando(false);
     }
   }
 
@@ -79,11 +111,37 @@ export function CalhaOrcamentosPage() {
         <p className="text-sm text-slate-500">Nenhum orçamento de calhas criado ainda.</p>
       )}
 
+      {selecionados.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <p className="text-sm text-slate-700" style={{ fontVariantNumeric: "tabular-nums" }}>
+            {selecionados.length} {selecionados.length === 1 ? "selecionado" : "selecionados"} · total{" "}
+            <span className="font-semibold text-slate-900">{formatarMoeda(String(totalSelecionado))}</span>
+          </p>
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => setSelecionados([])} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+              Limpar
+            </button>
+            <button
+              type="button"
+              onClick={handleUnificar}
+              disabled={selecionados.length < 2 || unificando}
+              title={selecionados.length < 2 ? "Marque pelo menos dois orçamentos" : undefined}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+            >
+              {unificando ? "Unificando..." : "Unificar orçamentos"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {orcamentos.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="tabela-cards w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
+                <th className="w-10 px-4 py-3">
+                  <span className="sr-only">Selecionar</span>
+                </th>
                 <th className="px-4 py-3">Nº</th>
                 <th className="px-4 py-3">Cliente</th>
                 <th className="px-4 py-3">OS</th>
@@ -100,6 +158,15 @@ export function CalhaOrcamentosPage() {
                   onClick={() => navigate(`/orcamento-calhas/${orcamento.id}`)}
                   className="cursor-pointer hover:bg-slate-50"
                 >
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar orçamento #${orcamento.numero}`}
+                      checked={selecionados.includes(orcamento.id)}
+                      disabled={orcamento.status === "recusado"}
+                      onChange={() => alternarSelecao(orcamento.id)}
+                    />
+                  </td>
                   <td className="px-4 py-3 font-mono text-slate-600">#{orcamento.numero}</td>
                   <td className="px-4 py-3 text-slate-900">{orcamento.cliente?.nome ?? "—"}</td>
                   <td className="px-4 py-3 font-mono text-slate-600">{orcamento.os ? `#${orcamento.os.numero}` : "—"}</td>

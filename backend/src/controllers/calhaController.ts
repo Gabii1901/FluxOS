@@ -294,6 +294,75 @@ export async function apagarOrcamento(req: Request, res: Response) {
   res.status(204).send();
 }
 
+const unificarSchema = z.object({
+  ids: z.array(z.string()).min(2, "Selecione pelo menos dois orçamentos para unificar"),
+});
+
+/**
+ * Junta vários orçamentos de calhas num só: o mais antigo (menor número) fica e recebe os
+ * itens, a mão de obra e as despesas dos outros, que são apagados. Cada item mantém a
+ * própria margem, então o preço final é a soma dos preços dos orçamentos unificados.
+ */
+export async function unificarOrcamentos(req: Request, res: Response) {
+  const resultado = unificarSchema.safeParse(req.body);
+  if (!resultado.success) {
+    return res.status(400).json({ erro: resultado.error.issues[0]?.message ?? "Dados inválidos" });
+  }
+  const ids = [...new Set(resultado.data.ids)];
+  if (ids.length < 2) return res.status(400).json({ erro: "Selecione pelo menos dois orçamentos para unificar" });
+
+  const orcamentos = await prisma.orcamentoCalha.findMany({
+    where: { id: { in: ids }, empresaId: req.usuario!.empresaId },
+    include: { os: { select: { id: true, numero: true, _count: { select: { faturas: true } } } } },
+    orderBy: { numero: "asc" },
+  });
+  if (orcamentos.length !== ids.length) return res.status(404).json({ erro: "Orçamento não encontrado" });
+
+  if (orcamentos.some((o) => o.status === "recusado")) {
+    return res.status(409).json({ erro: "Orçamentos recusados não podem ser unificados." });
+  }
+
+  const clientes = new Set(orcamentos.map((o) => o.clienteId).filter(Boolean));
+  if (clientes.size > 1) {
+    return res.status(409).json({ erro: "Só é possível unificar orçamentos do mesmo cliente." });
+  }
+
+  const oss = new Map(orcamentos.filter((o) => o.os).map((o) => [o.os!.id, o.os!]));
+  if (oss.size > 1) {
+    return res.status(409).json({ erro: "Os orçamentos estão vinculados a OS diferentes. Desvincule antes de unificar." });
+  }
+  const os = [...oss.values()][0];
+  if (os && os._count.faturas > 0) {
+    return res.status(409).json({
+      erro: `A OS #${os.numero} já tem fatura. Não é possível unificar orçamentos dela.`,
+    });
+  }
+
+  // Se todos têm o mesmo status, o unificado continua com ele; senão volta para rascunho.
+  const status = orcamentos.every((o) => o.status === orcamentos[0].status) ? orcamentos[0].status : "rascunho";
+  const [principal, ...outros] = orcamentos;
+  const idsOutros = outros.map((o) => o.id);
+
+  const unificado = await prisma.$transaction(async (tx) => {
+    await tx.orcamentoCalhaItem.updateMany({ where: { orcamentoId: { in: idsOutros } }, data: { orcamentoId: principal.id } });
+    await tx.orcamentoCalhaMaoDeObra.updateMany({ where: { orcamentoId: { in: idsOutros } }, data: { orcamentoId: principal.id } });
+    await tx.orcamentoCalhaDespesa.updateMany({ where: { orcamentoId: { in: idsOutros } }, data: { orcamentoId: principal.id } });
+    await tx.orcamentoCalha.deleteMany({ where: { id: { in: idsOutros } } });
+    await tx.orcamentoCalha.update({
+      where: { id: principal.id },
+      data: {
+        status,
+        clienteId: [...clientes][0] ?? null,
+        osId: os?.id ?? null,
+      },
+    });
+    await recalcularEAtualizarOrcamento(tx, principal.id);
+    return tx.orcamentoCalha.findUniqueOrThrow({ where: { id: principal.id }, include: orcamentoInclude });
+  });
+
+  res.json(unificado);
+}
+
 // Descarta um orçamento recém-criado que ficou vazio (usuário clicou em "+ Novo" e saiu
 // sem adicionar nada). Só apaga se continuar rascunho, sem itens e sem mão de obra.
 export async function descartarOrcamentoVazio(req: Request, res: Response) {
