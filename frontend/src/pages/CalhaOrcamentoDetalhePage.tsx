@@ -22,7 +22,7 @@ import {
 } from "../types/calha";
 import type { Cliente } from "../types/cliente";
 import type { UsuarioResumo } from "../types/usuario";
-import { confirmar, avisarErro } from "../lib/dialogo";
+import { avisar, avisarErro, confirmar } from "../lib/dialogo";
 
 function formatarMoeda(valor: number) {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -109,22 +109,62 @@ export function CalhaOrcamentoDetalhePage() {
 
   const cabecalhoSujo = !!orcamento && (clienteIdRascunho !== (orcamento.clienteId ?? "") || statusRascunho !== orcamento.status);
 
-  function handleCancelarCabecalho() {
+  // Itens, mão de obra e despesas são gravados ao clicar em "Adicionar"; Salvar grava o
+  // cabeçalho (cliente e status) e volta. Cancelar volta sem gravar o cabeçalho.
+  function sair() {
+    navigate(orcamento?.os ? `/ordens-servico/${orcamento.os.id}` : "/orcamento-calhas");
+  }
+
+  function confirmarItemPendente() {
+    if (!tipoEmEdicao) return Promise.resolve(true);
+    return confirmar({
+      titulo: "Tem um item que ainda não foi adicionado",
+      mensagem: `O item de ${TIPO_SERVICO_LABEL[tipoEmEdicao]} que está sendo preenchido vai ser perdido. Clique em "Adicionar" no item para guardá-lo.`,
+      rotuloConfirmar: "Sair sem o item",
+      rotuloCancelar: "Continuar editando",
+      perigo: true,
+    });
+  }
+
+  async function handleCancelarCabecalho() {
     if (!orcamento) return;
-    setClienteIdRascunho(orcamento.clienteId ?? "");
-    setStatusRascunho(orcamento.status);
+    if (
+      cabecalhoSujo &&
+      !(await confirmar({
+        titulo: "Descartar as alterações?",
+        mensagem: "A troca de cliente ou de status não vai ser salva.",
+        rotuloConfirmar: "Descartar e sair",
+        rotuloCancelar: "Continuar editando",
+        perigo: true,
+      }))
+    )
+      return;
+    if (!(await confirmarItemPendente())) return;
+    sair();
   }
 
   async function handleSalvarCabecalho() {
+    if (!orcamento) return;
+    if (orcamento.itens.length === 0 && orcamento.maoDeObra.length === 0 && orcamento.despesas.length === 0) {
+      await avisar({
+        titulo: "O orçamento está vazio",
+        mensagem: "Adicione um serviço, mão de obra ou despesa antes de salvar.",
+      });
+      return;
+    }
+    if (!(await confirmarItemPendente())) return;
     setSalvandoCabecalho(true);
     try {
-      await api.patch(`/calhas/orcamentos/${id}`, {
-        clienteId: clienteIdRascunho || null,
-        status: statusRascunho,
-      });
-      await recarregar();
-    } finally {
+      if (cabecalhoSujo) {
+        await api.patch(`/calhas/orcamentos/${id}`, {
+          clienteId: clienteIdRascunho || null,
+          status: statusRascunho,
+        });
+      }
+      sair();
+    } catch (e) {
       setSalvandoCabecalho(false);
+      await avisarErro("Não foi possível salvar o orçamento", e, "Tente novamente.");
     }
   }
 
@@ -489,7 +529,7 @@ export function CalhaOrcamentoDetalhePage() {
         <button
           type="button"
           onClick={handleCancelarCabecalho}
-          disabled={salvandoCabecalho || !cabecalhoSujo}
+          disabled={salvandoCabecalho}
           className="rounded-lg border border-red-300 px-5 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
         >
           Cancelar
@@ -497,7 +537,7 @@ export function CalhaOrcamentoDetalhePage() {
         <button
           type="button"
           onClick={handleSalvarCabecalho}
-          disabled={salvandoCabecalho || !cabecalhoSujo}
+          disabled={salvandoCabecalho}
           className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60"
         >
           {salvandoCabecalho ? "Salvando..." : "Salvar orçamento"}
