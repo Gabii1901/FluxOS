@@ -51,6 +51,8 @@ export interface OrdemServico {
   tecnico: Usuario | null;
   /** Só vem na listagem. */
   _count?: { faturas: number; pecasUtilizadas: number; orcamentosCalha: number };
+  /** Só vem na listagem. pagamentosRecebidos conta os pagamentos já pagos. */
+  faturasResumo?: { numero: number; valorTotal: string; pagamentosRecebidos: number }[];
 }
 
 export interface StatusHistoricoItem {

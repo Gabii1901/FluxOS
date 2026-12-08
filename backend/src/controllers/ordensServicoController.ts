@@ -26,11 +26,20 @@ export async function listar(req: Request, res: Response) {
       tecnico: { select: usuarioResumoSelect },
       // Para a confirmação de exclusão na lista dizer o que acontece com a OS.
       _count: { select: { faturas: true, pecasUtilizadas: true, orcamentosCalha: true } },
+      faturas: {
+        select: { numero: true, valorTotal: true, _count: { select: { pagamentos: { where: { status: "pago" } } } } },
+      },
     },
     orderBy: { criadoEm: "desc" },
   });
 
-  res.json(ordens);
+  // "faturas" é a lista completa no detalhe da OS; aqui vai só o resumo.
+  res.json(
+    ordens.map(({ faturas, ...os }) => ({
+      ...os,
+      faturasResumo: faturas.map((f) => ({ numero: f.numero, valorTotal: f.valorTotal, pagamentosRecebidos: f._count.pagamentos })),
+    })),
+  );
 }
 
 export async function buscarPorId(req: Request, res: Response) {
@@ -138,20 +147,28 @@ export async function mudarStatus(req: Request, res: Response) {
 /**
  * Exclui a OS para o usuário (exclusão lógica: só marca excluidaEm). As peças
  * lançadas voltam para o estoque e os orçamentos de calhas vinculados ficam sem
- * OS. Não exclui OS com fatura, para não sumir nada do financeiro.
+ * OS. A fatura sem pagamento recebido é excluída junto (com as parcelas
+ * pendentes); com pagamento recebido a OS não é excluída, para não sumir
+ * dinheiro do financeiro.
  */
 export async function excluir(req: Request, res: Response) {
   const { id } = req.params;
 
   const os = await prisma.ordemServico.findFirst({
     where: { id, empresaId: req.usuario!.empresaId, excluidaEm: null },
-    include: { pecasUtilizadas: true, _count: { select: { faturas: true } } },
+    include: {
+      pecasUtilizadas: true,
+      faturas: { select: { id: true, numero: true, _count: { select: { pagamentos: { where: { status: "pago" } } } } } },
+    },
   });
   if (!os) {
     return res.status(404).json({ erro: "Ordem de serviço não encontrada" });
   }
-  if (os._count.faturas > 0) {
-    return res.status(409).json({ erro: "Esta OS já tem fatura. Exclua a fatura antes de excluir a OS." });
+  const faturaComRecebimento = os.faturas.find((f) => f._count.pagamentos > 0);
+  if (faturaComRecebimento) {
+    return res.status(409).json({
+      erro: `A fatura #${faturaComRecebimento.numero} desta OS já tem pagamento recebido. Estorne os pagamentos antes de excluir a OS.`,
+    });
   }
 
   await prisma.$transaction(async (tx) => {
@@ -171,6 +188,8 @@ export async function excluir(req: Request, res: Response) {
       });
     }
     await tx.orcamentoCalha.updateMany({ where: { osId: os.id }, data: { osId: null } });
+    // Sem pagamento recebido: a fatura e as parcelas pendentes saem junto.
+    await tx.fatura.deleteMany({ where: { osId: os.id } });
     await tx.ordemServico.update({
       where: { id: os.id },
       data: { excluidaEm: new Date(), excluidaPorId: req.usuario!.usuarioId },

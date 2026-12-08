@@ -61,14 +61,20 @@ export function OrdensServicoPage() {
 
   async function excluir(evento: React.MouseEvent, os: OrdemServico) {
     evento.stopPropagation();
-    if ((os._count?.faturas ?? 0) > 0) {
+    const faturas = os.faturasResumo ?? [];
+    const faturaComRecebimento = faturas.find((f) => f.pagamentosRecebidos > 0);
+    if (faturaComRecebimento) {
       await avisar({
-        titulo: `A OS #${os.numero} já tem fatura`,
-        mensagem: "Exclua a fatura antes de excluir a OS, para não sumir nada do financeiro.",
+        titulo: `A OS #${os.numero} já tem pagamento recebido`,
+        mensagem: `A fatura #${faturaComRecebimento.numero} tem pagamento recebido. Estorne os pagamentos antes de excluir a OS, para não sumir dinheiro do financeiro.`,
       });
       return;
     }
     const consequencias = [
+      ...faturas.map(
+        (f) =>
+          `A fatura #${f.numero} (${Number(f.valorTotal).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}) e as parcelas pendentes também são excluídas.`,
+      ),
       os._count?.pecasUtilizadas ? "As peças lançadas voltam para o estoque." : null,
       os._count?.orcamentosCalha ? "Os orçamentos de calhas vinculados ficam sem OS e continuam na lista de calhas." : null,
     ].filter(Boolean);
