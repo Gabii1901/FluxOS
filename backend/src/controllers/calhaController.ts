@@ -169,7 +169,7 @@ async function recalcularEAtualizarOrcamento(tx: Prisma.TransactionClient, orcam
 }
 
 function buscarOsDaEmpresa(empresaId: string, osId: string) {
-  return prisma.ordemServico.findFirst({ where: { id: osId, empresaId } });
+  return prisma.ordemServico.findFirst({ where: { id: osId, empresaId, excluidaEm: null } });
 }
 
 const criarOrcamentoSchema = z.object({

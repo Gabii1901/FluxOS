@@ -24,6 +24,11 @@ ordensServicoRoutes.post(
   requirePermissao("ordens_servico", "criar"),
   asyncHandler(ordensServicoController.criar),
 );
+ordensServicoRoutes.delete(
+  "/:id",
+  requirePermissao("ordens_servico", "apagar"),
+  asyncHandler(ordensServicoController.excluir),
+);
 ordensServicoRoutes.patch(
   "/:id/status",
   requirePermissao("ordens_servico", "editar"),

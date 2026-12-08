@@ -13,7 +13,7 @@ export async function criar(req: Request, res: Response) {
   const dados = criarEntregaSchema.parse(req.body);
 
   const os = await prisma.ordemServico.findFirst({
-    where: { id: osId, empresaId: req.usuario!.empresaId },
+    where: { id: osId, empresaId: req.usuario!.empresaId, excluidaEm: null },
     include: { entregas: true },
   });
   if (!os) {

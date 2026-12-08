@@ -18,6 +18,7 @@ export async function listar(req: Request, res: Response) {
   const ordens = await prisma.ordemServico.findMany({
     where: {
       empresaId: req.usuario!.empresaId,
+      excluidaEm: null,
       status: status ? (status as any) : undefined,
     },
     include: { cliente: true, tecnico: { select: usuarioResumoSelect } },
@@ -31,7 +32,7 @@ export async function buscarPorId(req: Request, res: Response) {
   const { id } = req.params;
 
   const os = await prisma.ordemServico.findFirst({
-    where: { id, empresaId: req.usuario!.empresaId },
+    where: { id, empresaId: req.usuario!.empresaId, excluidaEm: null },
     include: {
       cliente: true,
       item: true,
@@ -105,7 +106,7 @@ export async function mudarStatus(req: Request, res: Response) {
   const { status, observacao } = mudarStatusSchema.parse(req.body);
 
   const osAtual = await prisma.ordemServico.findFirst({
-    where: { id, empresaId: req.usuario!.empresaId },
+    where: { id, empresaId: req.usuario!.empresaId, excluidaEm: null },
   });
   if (!osAtual) {
     return res.status(404).json({ erro: "Ordem de serviço não encontrada" });
@@ -127,4 +128,49 @@ export async function mudarStatus(req: Request, res: Response) {
   });
 
   res.json(os);
+}
+
+/**
+ * Exclui a OS para o usuário (exclusão lógica: só marca excluidaEm). As peças
+ * lançadas voltam para o estoque e os orçamentos de calhas vinculados ficam sem
+ * OS. Não exclui OS com fatura, para não sumir nada do financeiro.
+ */
+export async function excluir(req: Request, res: Response) {
+  const { id } = req.params;
+
+  const os = await prisma.ordemServico.findFirst({
+    where: { id, empresaId: req.usuario!.empresaId, excluidaEm: null },
+    include: { pecasUtilizadas: true, _count: { select: { faturas: true } } },
+  });
+  if (!os) {
+    return res.status(404).json({ erro: "Ordem de serviço não encontrada" });
+  }
+  if (os._count.faturas > 0) {
+    return res.status(409).json({ erro: "Esta OS já tem fatura. Exclua a fatura antes de excluir a OS." });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const item of os.pecasUtilizadas) {
+      await tx.peca.update({
+        where: { id: item.pecaId },
+        data: { quantidadeEstoque: { increment: item.quantidade } },
+      });
+      await tx.movimentacaoEstoque.create({
+        data: {
+          pecaId: item.pecaId,
+          usuarioId: req.usuario!.usuarioId,
+          tipo: "entrada",
+          quantidade: item.quantidade,
+          motivo: `Estorno - OS #${os.numero} excluída`,
+        },
+      });
+    }
+    await tx.orcamentoCalha.updateMany({ where: { osId: os.id }, data: { osId: null } });
+    await tx.ordemServico.update({
+      where: { id: os.id },
+      data: { excluidaEm: new Date(), excluidaPorId: req.usuario!.usuarioId },
+    });
+  });
+
+  res.status(204).send();
 }

@@ -13,7 +13,7 @@ export async function adicionar(req: Request, res: Response) {
   const dados = adicionarPecaSchema.parse(req.body);
 
   const os = await prisma.ordemServico.findFirst({
-    where: { id: osId, empresaId: req.usuario!.empresaId },
+    where: { id: osId, empresaId: req.usuario!.empresaId, excluidaEm: null },
   });
   if (!os) {
     return res.status(404).json({ erro: "Ordem de serviço não encontrada" });
@@ -72,7 +72,7 @@ export async function remover(req: Request, res: Response) {
   const { id: osId, itemId } = req.params;
 
   const os = await prisma.ordemServico.findFirst({
-    where: { id: osId, empresaId: req.usuario!.empresaId },
+    where: { id: osId, empresaId: req.usuario!.empresaId, excluidaEm: null },
   });
   if (!os) {
     return res.status(404).json({ erro: "Ordem de serviço não encontrada" });

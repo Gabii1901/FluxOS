@@ -32,7 +32,7 @@ export async function criar(req: Request, res: Response) {
   const dados = criarOrcamentoSchema.parse(req.body);
 
   const os = await prisma.ordemServico.findFirst({
-    where: { id: osId, empresaId: req.usuario!.empresaId },
+    where: { id: osId, empresaId: req.usuario!.empresaId, excluidaEm: null },
   });
   if (!os) {
     return res.status(404).json({ erro: "Ordem de serviço não encontrada" });
@@ -81,7 +81,7 @@ export async function listar(req: Request, res: Response) {
 
   const orcamentos = await prisma.orcamento.findMany({
     where: {
-      ordemServico: { empresaId: req.usuario!.empresaId },
+      ordemServico: { empresaId: req.usuario!.empresaId, excluidaEm: null },
       status: status ? (status as any) : undefined,
     },
     include: {
@@ -97,7 +97,7 @@ export async function buscarPorId(req: Request, res: Response) {
   const { id } = req.params;
 
   const orcamento = await prisma.orcamento.findFirst({
-    where: { id, ordemServico: { empresaId: req.usuario!.empresaId } },
+    where: { id, ordemServico: { empresaId: req.usuario!.empresaId, excluidaEm: null } },
     include: orcamentoInclude,
   });
 
@@ -117,7 +117,7 @@ export async function mudarStatus(req: Request, res: Response) {
   const { status } = mudarStatusSchema.parse(req.body);
 
   const orcamento = await prisma.orcamento.findFirst({
-    where: { id, ordemServico: { empresaId: req.usuario!.empresaId } },
+    where: { id, ordemServico: { empresaId: req.usuario!.empresaId, excluidaEm: null } },
     include: { ordemServico: true },
   });
   if (!orcamento) {

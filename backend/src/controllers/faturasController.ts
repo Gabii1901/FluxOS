@@ -39,7 +39,7 @@ export async function criar(req: Request, res: Response) {
   const { id: osId } = req.params;
 
   const os = await prisma.ordemServico.findFirst({
-    where: { id: osId, empresaId: req.usuario!.empresaId },
+    where: { id: osId, empresaId: req.usuario!.empresaId, excluidaEm: null },
     include: { faturas: true },
   });
   if (!os) {
@@ -384,7 +384,7 @@ export async function estornarBaixa(req: Request, res: Response) {
 export async function sincronizarFatura(req: Request, res: Response) {
   const { id: osId } = req.params;
   const os = await prisma.ordemServico.findFirst({
-    where: { id: osId, empresaId: req.usuario!.empresaId },
+    where: { id: osId, empresaId: req.usuario!.empresaId, excluidaEm: null },
     include: { faturas: { orderBy: { emitidaEm: "asc" }, take: 1 } },
   });
   if (!os) return res.status(404).json({ erro: "Ordem de serviço não encontrada" });

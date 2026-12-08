@@ -268,6 +268,9 @@ model OrdemServico {
   prioridade       PrioridadeOs @default(normal)
   problemaRelatado String       @map("problema_relatado")
   osOrigemId       String?      @map("os_origem_id") @db.Uuid
+  // Exclusão lógica: para o usuário a OS foi excluída; no banco ela só fica inativa.
+  excluidaEm       DateTime?    @map("excluida_em")
+  excluidaPorId    String?      @map("excluida_por_id") @db.Uuid
   criadoEm         DateTime     @default(now()) @map("criado_em")
   atualizadoEm     DateTime     @default(now()) @updatedAt @map("atualizado_em")
 

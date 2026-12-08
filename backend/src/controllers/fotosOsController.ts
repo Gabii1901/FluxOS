@@ -7,7 +7,7 @@ export async function adicionar(req: Request, res: Response) {
   const { id: osId } = req.params;
 
   const os = await prisma.ordemServico.findFirst({
-    where: { id: osId, empresaId: req.usuario!.empresaId },
+    where: { id: osId, empresaId: req.usuario!.empresaId, excluidaEm: null },
   });
   if (!os) {
     if (req.file) fs.unlink(req.file.path, () => {});
@@ -33,7 +33,7 @@ export async function remover(req: Request, res: Response) {
   const { id: osId, fotoId } = req.params;
 
   const foto = await prisma.fotoOs.findFirst({
-    where: { id: fotoId, osId, ordemServico: { empresaId: req.usuario!.empresaId } },
+    where: { id: fotoId, osId, ordemServico: { empresaId: req.usuario!.empresaId, excluidaEm: null } },
   });
   if (!foto) {
     return res.status(404).json({ erro: "Foto não encontrada" });
