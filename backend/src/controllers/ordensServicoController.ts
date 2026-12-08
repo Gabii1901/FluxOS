@@ -21,7 +21,12 @@ export async function listar(req: Request, res: Response) {
       excluidaEm: null,
       status: status ? (status as any) : undefined,
     },
-    include: { cliente: true, tecnico: { select: usuarioResumoSelect } },
+    include: {
+      cliente: true,
+      tecnico: { select: usuarioResumoSelect },
+      // Para a confirmação de exclusão na lista dizer o que acontece com a OS.
+      _count: { select: { faturas: true, pecasUtilizadas: true, orcamentosCalha: true } },
+    },
     orderBy: { criadoEm: "desc" },
   });
 

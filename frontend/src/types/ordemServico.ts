@@ -49,6 +49,8 @@ export interface OrdemServico {
   criadoEm: string;
   cliente: Cliente;
   tecnico: Usuario | null;
+  /** Só vem na listagem. */
+  _count?: { faturas: number; pecasUtilizadas: number; orcamentosCalha: number };
 }
 
 export interface StatusHistoricoItem {

@@ -17,7 +17,7 @@ import { STATUS_ORCAMENTO_LABEL } from "../types/orcamento";
 import { STATUS_ORCAMENTO_CALHA_LABEL, type OrcamentoCalhaResumo } from "../types/calha";
 import { STATUS_PAGAMENTO_LABEL, STATUS_PARCELA_LABEL } from "../types/faturamento";
 import type { Peca } from "../types/peca";
-import { avisar, avisarErro, confirmar } from "../lib/dialogo";
+import { confirmar } from "../lib/dialogo";
 
 function formatarMoeda(valor: number) {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -32,7 +32,6 @@ export function OrdemServicoDetalhePage() {
   const navigate = useNavigate();
   const { pode } = usePermissao();
   const podeEditarOs = pode("ordens_servico", "editar");
-  const podeApagarOs = pode("ordens_servico", "apagar");
   const podeVerEstoque = pode("estoque", "ver");
   const podeVerOrcamentos = pode("orcamentos", "ver");
   const podeVerCalhas = pode("orcamento_calhas", "ver");
@@ -57,7 +56,6 @@ export function OrdemServicoDetalhePage() {
   const [salvandoPeca, setSalvandoPeca] = useState(false);
   const [erroPeca, setErroPeca] = useState<string | null>(null);
 
-  const [excluindoOs, setExcluindoOs] = useState(false);
   const [mostrarFormOrcamento, setMostrarFormOrcamento] = useState(false);
   const [atualizandoOrcamentoId, setAtualizandoOrcamentoId] = useState<string | null>(null);
 
@@ -190,38 +188,6 @@ export function OrdemServicoDetalhePage() {
     } finally {
       setVinculandoCalhas(false);
       await carregar();
-    }
-  }
-
-  async function handleExcluirOs() {
-    if (!os) return;
-    if (os.faturas.length > 0) {
-      await avisar({
-        titulo: "Esta OS já tem fatura",
-        mensagem: "Exclua a fatura antes de excluir a OS, para não sumir nada do financeiro.",
-      });
-      return;
-    }
-    const consequencias = [
-      os.pecasUtilizadas.length > 0 ? "As peças lançadas voltam para o estoque." : null,
-      os.orcamentosCalha.length > 0 ? "Os orçamentos de calhas vinculados ficam sem OS e continuam na lista de calhas." : null,
-    ].filter(Boolean);
-    if (
-      !(await confirmar({
-        titulo: `Excluir a OS #${os.numero}?`,
-        mensagem: ["A OS sai da lista de ordens de serviço.", ...consequencias].join("\n"),
-        rotuloConfirmar: "Excluir OS",
-        perigo: true,
-      }))
-    )
-      return;
-    setExcluindoOs(true);
-    try {
-      await api.delete(`/ordens-servico/${os.id}`);
-      navigate("/ordens-servico", { replace: true });
-    } catch (e) {
-      setExcluindoOs(false);
-      await avisarErro("Não foi possível excluir a OS", e, "Tente novamente.");
     }
   }
 
@@ -479,16 +445,6 @@ export function OrdemServicoDetalhePage() {
           >
             Imprimir OS
           </Link>
-          {podeApagarOs && (
-            <button
-              type="button"
-              onClick={handleExcluirOs}
-              disabled={excluindoOs}
-              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
-            >
-              {excluindoOs ? "Excluindo..." : "Excluir OS"}
-            </button>
-          )}
           <StatusBadge status={os.status} />
         </div>
       </header>

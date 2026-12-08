@@ -4,12 +4,15 @@ import { NovaOsForm } from "../components/NovaOsForm";
 import { StatusBadge } from "../components/StatusBadge";
 import { usePermissao } from "../hooks/usePermissao";
 import { api } from "../lib/api";
+import { avisar, avisarErro, confirmar } from "../lib/dialogo";
 import { STATUS_LABEL, TODOS_STATUS, type OrdemServico, type StatusOs } from "../types/ordemServico";
 
 export function OrdensServicoPage() {
   const navigate = useNavigate();
   const { pode } = usePermissao();
   const podeCriar = pode("ordens_servico", "criar");
+  const podeApagar = pode("ordens_servico", "apagar");
+  const [excluindoId, setExcluindoId] = useState<string | null>(null);
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -55,6 +58,39 @@ export function OrdensServicoPage() {
       return true;
     });
   }, [ordens, filtroBusca, filtroTecnico, filtroStatus]);
+
+  async function excluir(evento: React.MouseEvent, os: OrdemServico) {
+    evento.stopPropagation();
+    if ((os._count?.faturas ?? 0) > 0) {
+      await avisar({
+        titulo: `A OS #${os.numero} já tem fatura`,
+        mensagem: "Exclua a fatura antes de excluir a OS, para não sumir nada do financeiro.",
+      });
+      return;
+    }
+    const consequencias = [
+      os._count?.pecasUtilizadas ? "As peças lançadas voltam para o estoque." : null,
+      os._count?.orcamentosCalha ? "Os orçamentos de calhas vinculados ficam sem OS e continuam na lista de calhas." : null,
+    ].filter(Boolean);
+    if (
+      !(await confirmar({
+        titulo: `Excluir a OS #${os.numero}?`,
+        mensagem: [`${os.cliente.nome} · ${os.problemaRelatado}`, ...consequencias].join("\n"),
+        rotuloConfirmar: "Excluir OS",
+        perigo: true,
+      }))
+    )
+      return;
+    setExcluindoId(os.id);
+    try {
+      await api.delete(`/ordens-servico/${os.id}`);
+      setOrdens((atuais) => atuais.filter((o) => o.id !== os.id));
+    } catch (e) {
+      await avisarErro("Não foi possível excluir a OS", e, "Tente novamente.");
+    } finally {
+      setExcluindoId(null);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
@@ -106,6 +142,11 @@ export function OrdensServicoPage() {
                 <th className="px-4 py-3">Problema relatado</th>
                 <th className="px-4 py-3">Técnico</th>
                 <th className="px-4 py-3">Status</th>
+                {podeApagar && (
+                  <th className="w-12 px-4 py-3">
+                    <span className="sr-only">Excluir</span>
+                  </th>
+                )}
               </tr>
               <tr className="border-t border-slate-100">
                 <th className="px-4 py-2" colSpan={2}>
@@ -146,6 +187,7 @@ export function OrdensServicoPage() {
                     ))}
                   </select>
                 </th>
+                {podeApagar && <th className="px-4 py-2"></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -164,11 +206,27 @@ export function OrdensServicoPage() {
                   <td className="px-4 py-3">
                     <StatusBadge status={os.status} />
                   </td>
+                  {podeApagar && (
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => excluir(e, os)}
+                        disabled={excluindoId === os.id}
+                        aria-label={`Excluir OS #${os.numero}`}
+                        title="Excluir OS"
+                        className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 disabled:opacity-40"
+                      >
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                          <path d="M3.5 5.5h13M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M5 5.5l.8 10.1a1.5 1.5 0 0 0 1.5 1.4h5.4a1.5 1.5 0 0 0 1.5-1.4L15 5.5M8.5 9v5M11.5 9v5" />
+                        </svg>
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
               {ordensFiltradas.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={podeApagar ? 6 : 5} className="px-4 py-6 text-center text-slate-500">
                     Nenhuma ordem de serviço encontrada com esses filtros.
                   </td>
                 </tr>
