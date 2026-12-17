@@ -452,9 +452,9 @@ function SecaoAssinatura({
 
   return (
     <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="mb-1 text-sm font-semibold text-slate-900">Assinatura dos recibos</h2>
+      <h2 className="mb-1 text-sm font-semibold text-slate-900">Assinatura da empresa</h2>
       <p className="mb-4 text-xs text-slate-500">
-        Desenhe uma vez com o mouse ou o dedo — todo recibo de pagamento já sai assinado.
+        Desenhe uma vez com o mouse ou o dedo. OS, orçamentos e recibos já saem assinados.
       </p>
 
       {!editando && (

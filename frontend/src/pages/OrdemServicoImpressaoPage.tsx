@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AssinaturasImpressao } from "../components/AssinaturasImpressao";
 import { CabecalhoEmpresaImpressao } from "../components/CabecalhoEmpresaImpressao";
 import { useParams } from "react-router-dom";
 import { api, urlArquivo } from "../lib/api";
@@ -221,14 +222,7 @@ export function OrdemServicoImpressaoPage() {
         </section>
       )}
 
-      <section className="mt-16 grid grid-cols-2 gap-12 text-center text-sm">
-        <div>
-          <div className="border-t border-slate-400 pt-2">Assinatura do cliente</div>
-        </div>
-        <div>
-          <div className="border-t border-slate-400 pt-2">Assinatura do técnico</div>
-        </div>
-      </section>
+      <AssinaturasImpressao campos={["Assinatura do cliente"]} rotuloEmpresaSemAssinatura="Assinatura do técnico" />
     </div>
   );
 }
